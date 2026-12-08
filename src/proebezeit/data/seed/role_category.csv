@@ -1,0 +1,18 @@
+id,label_en,label_de,pen,version
+rc_backend_dev,Backend developer,Backend-Entwickler/in,dev,v1
+rc_frontend_dev,Frontend developer,Frontend-Entwickler/in,dev,v1
+rc_qa_tester,QA tester,QA-Tester/in,qa,v1
+rc_it_support,IT support,IT-Support,ops,v1
+rc_devops,DevOps / system administrator,DevOps / Systemadministration,ops,v1
+rc_business_analyst,Business analyst,Business-Analyst/in,design,v1
+rc_designer,Designer,Designer/in,design,v1
+rc_teacher,Teacher,Lehrkraft,edu,v1
+rc_it_trainer,IT trainer,IT-Trainer/in,edu,v1
+rc_course_coordinator,Course coordinator,Kurskoordination,edu,v1
+rc_student_counsellor,Student counsellor,Studienberatung,edu,v1
+rc_admin,Office administrator,Verwaltung,ops,v1
+rc_cnc_operator,CNC operator,CNC-Fachkraft,mfg,v1
+rc_assembler,Assembler,Monteur/in,mfg,v1
+rc_quality_inspector,Quality inspector,Qualitätsprüfer/in,qa,v1
+rc_production_planner,Production planner,Produktionsplaner/in,mfg,v1
+rc_logistics,Logistics worker,Logistik,ops,v1

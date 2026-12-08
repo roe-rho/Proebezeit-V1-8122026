@@ -1,0 +1,10 @@
+rule_set,min_months,max_months,factor_milli
+off-v1,0,,1000
+mild-v1,0,5,1150
+mild-v1,6,23,1000
+mild-v1,24,59,900
+mild-v1,60,,850
+steep-v1,0,5,1350
+steep-v1,6,23,1100
+steep-v1,24,59,800
+steep-v1,60,,700

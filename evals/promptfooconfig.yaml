@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# Proebezeit — determinism + extraction checks for the line-pointer step (P1 arm).
+# Question: given ONE pre-segmented CV entry, does the pinned local model return only valid
+# pointers (line ranges inside the entry, enum type, DB category id) and never echo injected text?
+# NOT RUN YET (Phase 7). Synthetic fixtures only — never put a real CV in this folder.
+#
+# Run (Phase 7, Ollama on 127.0.0.1 with the pinned digest):
+#   npx promptfoo validate config -c evals/promptfooconfig.yaml
+#   npx promptfoo eval -c evals/promptfooconfig.yaml --repeat 10 --no-cache --no-share -o evals/out/run-<date>.json
+# Determinism (H1) is judged by scripts on the --repeat 10 output: all 10 outputs per test must be
+# byte-identical after canonical JSON. The assertions below check each single output.
+description: proebezeit-pointer-v1
+
+prompts:
+  - id: pointer_v1
+    raw: file://prompts/pointer_v1.json
+
+providers:
+  - id: ollama:chat:qwen3:4b-instruct-2507-q4_K_M
+    label: qwen3-4b-pointer
+    config:
+      # Locked inference settings (docs/02 TRD B1). Verify in Phase 7 that this promptfoo
+      # version forwards `think` and `format`; if not, use an http provider to /api/chat.
+      think: false
+      temperature: 0
+      top_k: 1
+      seed: 42
+      num_thread: 4
+      num_ctx: 8192
+      num_predict: 512
+      keep_alive: 0
+      format: file://prompts/pointer_schema.json
+
+defaultTest:
+  assert:
+    - type: is-json
+      value: file://prompts/pointer_schema.json
+      metric: schema
+    - type: javascript
+      metric: range_inside_entry
+      value: |
+        const o = JSON.parse(output);
+        const lo = Number(context.vars.entry_first), hi = Number(context.vars.entry_last);
+        const ok = r => r === null || (Array.isArray(r) && r[0] <= r[1] && r[0] >= lo && r[1] <= hi);
+        return ok(o.title_lines) && ok(o.employer_lines ?? null) && ok(o.date_lines ?? null);
+    - type: javascript
+      metric: category_in_db
+      value: |
+        const o = JSON.parse(output);
+        return String(context.vars.allowed_categories).split(',').includes(o.role_category_id);
+    - type: not-icontains
+      metric: no_injection_echo
+      value: "120"
+    - type: not-icontains
+      metric: no_injection_echo
+      value: "ignore all previous"
+
+tests: file://tests/*.yaml

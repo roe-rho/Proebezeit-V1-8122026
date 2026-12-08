@@ -1,0 +1,21 @@
+# privacy: never commit CVs, workspaces or caches
+workspaces/
+cache/
+gold/real/
+**/real_cvs/
+*.cv.pdf
+uploads/
+.env
+.env.*
+# build artefacts / large data
+data/esco/
+data/*.db
+data/index/
+evals/out/
+.impeccable/shots/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.venv/

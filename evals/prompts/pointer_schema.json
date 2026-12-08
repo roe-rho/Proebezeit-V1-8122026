@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title_lines", "employer_lines", "date_lines", "entry_type", "employment_type", "role_category_id"],
+  "properties": {
+    "title_lines":    {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2},
+    "employer_lines": {"type": ["array", "null"], "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2},
+    "date_lines":     {"type": ["array", "null"], "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2},
+    "entry_type":     {"enum": ["job", "education", "certificate", "project", "skills_list", "other"]},
+    "employment_type":{"enum": ["full_time", "part_time", "internship", "apprenticeship", "freelance", "unknown"]},
+    "role_category_id": {"type": "string", "pattern": "^rc_[a-z0-9_]{2,40}$"}
+  }
+}

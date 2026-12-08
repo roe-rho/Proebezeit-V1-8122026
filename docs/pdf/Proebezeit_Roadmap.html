@@ -1,0 +1,254 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Proebezeit — Roadmap</title><style>
+@page { size: A4; margin: 16mm 14mm 18mm; }
+body { font: 10pt/1.45 "Segoe UI", system-ui, sans-serif; color: #1E1B18; }
+h1 { font: 600 22pt/1.15 Georgia, serif; margin: 0 0 4pt; }
+h2 { font: 600 14pt/1.2 Georgia, serif; margin: 16pt 0 6pt; border-bottom: 1.5pt solid #6B123C; padding-bottom: 2pt; }
+h3 { font: 600 11.5pt/1.2 Georgia, serif; margin: 12pt 0 4pt; break-after: avoid; }
+p, li { margin: 3pt 0; }
+table { border-collapse: collapse; width: 100%; margin: 6pt 0; font-size: 8.8pt; break-inside: auto; }
+th { text-align: left; background: #F6F1E6; border-bottom: 1pt solid #1E1B18; padding: 3pt 4pt; }
+td { border-bottom: 0.5pt solid #E2DACB; padding: 3pt 4pt; vertical-align: top; }
+tr { break-inside: avoid; }
+code { font: 8.5pt "Cascadia Mono", Consolas, monospace; background: #F6F1E6; padding: 0 2pt; }
+.gantt { margin: 8pt 0 4pt; font-size: 8pt; }
+.row { display: flex; align-items: center; height: 15pt; }
+.lab { width: 32mm; flex: none; }
+.track { position: relative; flex: 1; height: 9pt; background: #F6F1E6; }
+.bar { position: absolute; top: 0; height: 9pt; background: #8A837C; }
+.bar.crit { background: #6B123C; }
+.axis { display: flex; margin-left: 32mm; font-size: 7.5pt; color: #5A5048; position: relative; height: 11pt; }
+.axis span { position: absolute; }
+.legend { font-size: 8pt; color: #5A5048; }
+.sw { display: inline-block; width: 10pt; height: 7pt; vertical-align: middle; margin: 0 3pt 0 8pt; }
+.foot { margin-top: 14pt; font-size: 8pt; color: #5A5048; }
+</style></head><body><h1>06 — Roadmap, February plan (build by 2027-02-26, submit 2027-04-09)</h1>
+<p>Start <strong>2026-12-09</strong>. <strong>Project finished 2027-02-26</strong> (code, experiments, evaluation — confirmed by the author).
+<strong>Submission 2027-04-09</strong>, six weeks later, for writing.
+That is 80 calendar days / 58 weekdays, Christmas included — 8 weeks fewer than the April plan, so the
+scope below is cut (DECISION_LOG §11). Dates and CPU budgets computed with <code>python</code>.
+Per GSD each phase runs <code>/gsd-discuss-phase → /gsd-plan-phase → /gsd-execute-phase → /gsd-verify-work</code>.</p>
+<div class="gantt"><div class="row"><div class="lab">P0 Setup</div><div class="track"><div class="bar" style="left:0.00%;width:2.46%" title="2026-12-09 → 2026-12-11"></div></div></div><div class="row"><div class="lab">P1 Pilot A</div><div class="track"><div class="bar crit" style="left:2.46%;width:4.10%" title="2026-12-12 → 2026-12-16"></div></div></div><div class="row"><div class="lab">P2 Engine complete</div><div class="track"><div class="bar crit" style="left:6.56%;width:14.75%" title="2026-12-17 → 2027-01-03"></div></div></div><div class="row"><div class="lab">P3 Experiments</div><div class="track"><div class="bar crit" style="left:21.31%;width:4.10%" title="2027-01-04 → 2027-01-08"></div></div></div><div class="row"><div class="lab">P4 Data layer</div><div class="track"><div class="bar crit" style="left:25.41%;width:4.10%" title="2027-01-09 → 2027-01-13"></div></div></div><div class="row"><div class="lab">P5 CV intake</div><div class="track"><div class="bar crit" style="left:29.51%;width:11.48%" title="2027-01-14 → 2027-01-27"></div></div></div><div class="row"><div class="lab">P6 UI + export</div><div class="track"><div class="bar crit" style="left:40.98%;width:9.02%" title="2027-01-28 → 2027-02-07"></div></div></div><div class="row"><div class="lab">P7 Evaluation</div><div class="track"><div class="bar crit" style="left:44.26%;width:15.57%" title="2027-02-01 → 2027-02-19"></div></div></div><div class="row"><div class="lab">Build buffer</div><div class="track"><div class="bar" style="left:59.84%;width:5.74%" title="2027-02-20 → 2027-02-26"></div></div></div><div class="row"><div class="lab">P8 Writing</div><div class="track"><div class="bar crit" style="left:65.57%;width:22.95%" title="2027-02-27 → 2027-03-26"></div></div></div><div class="row"><div class="lab">Writing buffer</div><div class="track"><div class="bar" style="left:88.52%;width:11.48%" title="2027-03-27 → 2027-04-09"></div></div></div><div class="row"><div class="lab">Synthetic gold set</div><div class="track"><div class="bar" style="left:21.31%;width:8.20%" title="2027-01-04 → 2027-01-13"></div></div></div><div class="row"><div class="lab">Chapters as you go</div><div class="track"><div class="bar" style="left:6.56%;width:47.54%" title="2026-12-17 → 2027-02-12"></div></div></div><div class="axis"><span style="left:18.85%">Jan 2027</span><span style="left:44.26%">Feb 2027</span><span style="left:67.21%">Mar 2027</span><span style="left:92.62%">Apr 2027</span></div><p class="legend"><span class="sw" style="background:#6B123C"></span>critical path<span class="sw" style="background:#8A837C"></span>other work · code freeze 2027-02-26 · submission 2027-04-09</p></div>
+<h2>Milestones</h2>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Date</th>
+<th>Milestone</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M0</td>
+<td>2026-12-11</td>
+<td>Repo + CI green; supervisor confirms hypotheses H1–H5, H7 and the synthetic-first evaluation</td>
+</tr>
+<tr>
+<td>M1</td>
+<td>2026-12-16</td>
+<td><strong>Pilot A passes</strong> (5/8/11 h, freeze 2, starvation 2/11, D_CFD 24)</td>
+</tr>
+<tr>
+<td>M2</td>
+<td>2027-01-03</td>
+<td>Engine validated (M/M/1, Jackson, MVA, Little's Law) + Pilot B</td>
+</tr>
+<tr>
+<td>M3</td>
+<td>2027-01-08</td>
+<td>Rotation + sensitivity CSVs and tables from a hand-made profile → <strong>simulation results chapter can be drafted</strong></td>
+</tr>
+<tr>
+<td>M4</td>
+<td>2027-01-13</td>
+<td>Taxonomy DB + index built and hashed; 30 synthetic CVs generated and frozen</td>
+</tr>
+<tr>
+<td>M5</td>
+<td>2027-01-27</td>
+<td>Fixture CV seals to the same hash 5×</td>
+</tr>
+<tr>
+<td>M6</td>
+<td>2027-02-07</td>
+<td>Upload → Review → Industry → Results → CSV/PDF export without typing</td>
+</tr>
+<tr>
+<td>M7</td>
+<td>2027-02-19</td>
+<td>H1–H5, H7 results with CIs; Pilot C hardware numbers</td>
+</tr>
+<tr>
+<td>M8</td>
+<td>2027-02-26</td>
+<td><strong>Project done</strong>: code frozen, all results reproducible from one script</td>
+</tr>
+<tr>
+<td>M9</td>
+<td>2027-03-26</td>
+<td>Full thesis draft to supervisor</td>
+</tr>
+<tr>
+<td>M10</td>
+<td>2027-04-09</td>
+<td><strong>Submitted</strong></td>
+</tr>
+</tbody>
+</table>
+<h2>Critical path</h2>
+<p>Everything is on it — one person, 66 build days. The two places it breaks:
+<strong>P5 CV intake</strong> (OCR, columns, segmentation — the least predictable work) and <strong>P7 CPU time</strong>
+(~32 h of model runs, estimate). Mitigations: native PDFs first, OCR only for images; start overnight
+runs on 02-01 while finishing the UI; if P5 slips past 01-30, cut the UI (Plan B below), not the evaluation.</p>
+<h2>Phases</h2>
+<p><strong>M</strong> must · <strong>S</strong> should · <strong>N</strong> nice. Writing happens inside every phase (last line of each).</p>
+<h3>P0 — Setup (12-09 → 12-11)</h3>
+<ul>
+<li>M git init, CI (ruff, mypy, pytest -m "not requires_local_llm"), project CLAUDE.md, copy PDFs to <code>drafts/</code>.</li>
+<li>M e-mail supervisor: hypotheses, synthetic-first evaluation, deadline. Real-CV consent only if the supervisor requires it.</li>
+<li><strong>Done when:</strong> CI green. <strong>Write:</strong> nothing yet.</li>
+</ul>
+<h3>P1 — Pilot A (12-12 → 12-16)</h3>
+<ul>
+<li>M 4-column engine (Backlog + 2 stages + Done), downstream pull, freeze holds card + worker, idle-reason codes, D_CFD from t = 0, Little's Law.</li>
+<li><strong>Done when:</strong> <code>test_pilot_a.py</code> passes with exact fractions. <strong>Write:</strong> ch. 5 Simulation design (model description).</li>
+</ul>
+<h3>P2 — Engine complete (12-17 → 01-03, includes Christmas)</h3>
+<ul>
+<li>M three scenarios (deterministic / lognormal + rework / exponential + blocking), <strong>2 stages per industry</strong>, WIP 1–20, workers 1–12.</li>
+<li>M rework priority, deadlock detection, 4 outcomes, CRN <code>[card, stage, attempt]</code>, streaming CSV, downstream swarming (CV workers only).</li>
+<li>M validation: M/M/1, tandem/Jackson, MVA; Pilot B (100 seed pairs).</li>
+<li><strong>Done when:</strong> reference tests green; 10,000 runs ≤ 1 min. <strong>Write:</strong> ch. 2 Background (Kanban, queueing), ch. 6 validation section.</li>
+</ul>
+<h3>P3 — Experiments (01-04 → 01-08)</h3>
+<ul>
+<li>M auto-rotation × swarming on/off vs baseline; M sensitivity off/mild/steep; M paired-difference CIs vs MMD.</li>
+<li>✂ team mode (H6) moved to future work.</li>
+<li><strong>Done when:</strong> a hand-made <code>WorkerInputV1</code> gives rotation tables for 3 industries. <strong>Write:</strong> ch. 7 simulation results (H5, H7) draft.</li>
+</ul>
+<h3>P4 — Data layer (01-09 → 01-13)</h3>
+<ul>
+<li>M ESCO v1.2.1 import, own tables from seed CSVs, DB hash, e5-small index.</li>
+<li>In the evenings from 01-04: <strong>synthetic gold set</strong> (30 CVs, generator + non-Qwen writer, label check, freeze + hash).</li>
+<li><strong>Done when:</strong> two rebuilds give the same DB hash; 30 CVs frozen. <strong>Write:</strong> ch. 4 taxonomy section.</li>
+</ul>
+<h3>P5 — CV intake (01-14 → 01-27)</h3>
+<ul>
+<li>M gate, PyMuPDF + columns, Tesseract for images, normalisation + line numbers, hidden-text flags, segmenter, per-entry pointer calls, verifier, date parser, offsets, matrix, sealer, audit log, cache.</li>
+<li>M baseline arms for H1–H4 behind a flag (whole-CV, free JSON, verbatim copy, verification off) — small: same client, different prompt/schema.</li>
+<li>ESCO: embedding shortlist → <strong>reviewer picks</strong> (no extra Qwen pick call).</li>
+<li><strong>Done when:</strong> fixture seals to the same hash 5×; injection line never in output. <strong>Write:</strong> ch. 4 pipeline.</li>
+</ul>
+<h3>P6 — UI + export (01-28 → 02-07)</h3>
+<ul>
+<li>M Upload, Review (highlighter, slips, receipt), Industry (no stage editor), Results table, corkboard playback (CFD + figure list below).</li>
+<li>M Export CSV any time; S PDF report (tables only, no charts).</li>
+<li><strong>Done when:</strong> fixture runs end-to-end without typing. <strong>Write:</strong> ch. 3 requirements/design, screenshots.</li>
+</ul>
+<h3>P7 — Evaluation (02-01 → 02-19; model runs overnight from 02-01)</h3>
+<ul>
+<li>M 30 synthetic CVs × 5 repeats for P1, F1, C1 (H1); single runs P2 (H2), P3 on 12 injection fixtures (H3), timing (H4) ≈ 32 CPU-hours.</li>
+<li>M Hungarian scorer, stats, Holm; M Pilot C (RAM, tokens/s, times).</li>
+<li>S up to 10 real consented CVs, single annotator, reported descriptively.</li>
+<li><strong>Done when:</strong> one script reproduces every number in ch. 6–7. <strong>Write:</strong> ch. 6 method, ch. 7 results.</li>
+</ul>
+<h3>Build buffer (02-20 → 02-26)</h3>
+<ul>
+<li>Fix what P5–P7 left open; if nothing is open, restore one cut (first choice: up to 10 real CVs, F2).</li>
+<li><strong>Code freeze 02-26</strong> — after this only bug fixes that change no reported number.</li>
+</ul>
+<h3>P8 — Writing (02-27 → 03-26) + writing buffer (03-27 → 04-09)</h3>
+<ul>
+<li>M finish ch. 1–9 from the drafts written during each phase, abstract, figures from CSVs, citation check ([U] → [V]).</li>
+<li>M full draft to the supervisor by 03-26; the last 2 weeks are for feedback, proofreading and printing.</li>
+</ul>
+<h2>What was cut for February (vs. the April plan)</h2>
+<table>
+<thead>
+<tr>
+<th>Cut</th>
+<th>Effect on thesis</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Team mode, H6</td>
+<td>Future work; H5 + H7 still answer RQ2</td>
+</tr>
+<tr>
+<td>Real-CV set 20–30, second annotator, kappa</td>
+<td>Synthetic-only main result; real CVs optional + descriptive; stated as limitation</td>
+</tr>
+<tr>
+<td>Gold set 40–100 → 30 synthetic; H1 repeats 10 → 5</td>
+<td>Wider CIs; still above the minimum for paired tests</td>
+</tr>
+<tr>
+<td>Qwen ESCO pick</td>
+<td>Reviewer picks from the embedding shortlist; fewer AI calls (~30 % faster per CV)</td>
+</tr>
+<tr>
+<td>Stages 3–6 + stage editor</td>
+<td>Data stays in the DB; boards fixed at 2 stages (= the locked 4-column preset)</td>
+</tr>
+<tr>
+<td>GTX comparison, smaller-model table, Monte Carlo forecast, aging WIP, heat map, keyboard highlighter, PDF charts</td>
+<td>Nice-to-haves</td>
+</tr>
+<tr>
+<td>promptfoo run</td>
+<td>Config stays; pytest harness does the same checks</td>
+</tr>
+</tbody>
+</table>
+<h2>Plan B (if P5 ends after 01-30)</h2>
+<p>Drop the Review highlighter UI to "confirm / reject / pick from dropdown" only, drop playback (keep the
+results table and CSV), and protect P7 and P8. <strong>Never cut:</strong> Pilot A, CRN pairing, verifier, seal parity,
+privacy wall, pre-registration, the 14-day final block.</p>
+<h2>Thesis chapter map</h2>
+<table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>Drafted in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 Introduction</td>
+<td>P8 (March)</td>
+</tr>
+<tr>
+<td>2 Background</td>
+<td>P2</td>
+</tr>
+<tr>
+<td>3 Requirements &amp; design</td>
+<td>P6</td>
+</tr>
+<tr>
+<td>4 Implementation</td>
+<td>P4–P5</td>
+</tr>
+<tr>
+<td>5 Simulation design</td>
+<td>P1</td>
+</tr>
+<tr>
+<td>6 Evaluation method + engine validation</td>
+<td>P2, P7</td>
+</tr>
+<tr>
+<td>7 Results</td>
+<td>P3, P7</td>
+</tr>
+<tr>
+<td>8 Discussion &amp; limitations</td>
+<td>P8</td>
+</tr>
+<tr>
+<td>9 Conclusion</td>
+<td>P8</td>
+</tr>
+</tbody>
+</table><p class="foot">Proebezeit · generated from 06_roadmap.md</p></body></html>

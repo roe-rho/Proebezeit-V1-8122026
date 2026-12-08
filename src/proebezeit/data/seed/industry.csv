@@ -1,0 +1,4 @@
+id,label_en,label_de,service_dist,version
+software,Software,Software,lognormal,v1
+manufacturing,Manufacturing,Fertigung,deterministic,v1
+education,Education / Human Ops,Bildung / Human Ops,exponential,v1

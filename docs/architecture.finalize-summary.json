@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-proebezeit-layers-20261208-230000\\candidate.json",
+    "sha256": "a20ab6082cec251865244b908fece3cf5b26ff2b95f38a78883207df9bf9ed4a",
+    "bytes": 5104
+  },
+  "artifact": {
+    "path": "C:\\Users\\HP Envy X360\\Proebezeit V1\\docs\\architecture.html",
+    "sha256": "e96c45e434a4660a54be162beb8ea5dbb0b44564ae0905223a2e44399d0e5bc1",
+    "bytes": 968207
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\Users\\HP Envy X360\\Proebezeit V1\\docs\\architecture.finalize.json",
+    "summaryReceipt": "C:\\Users\\HP Envy X360\\Proebezeit V1\\docs\\architecture.finalize-summary.json",
+    "browserCheckReceipt": "C:\\Users\\HP Envy X360\\Proebezeit V1\\docs\\architecture.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.3.5",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-08T21:16:41.091Z",
+    "source": "network",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 29322,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 1,
+      "routesOverSuggestedBends": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "intake-cache",
+            "from": "intake",
+            "to": "cache",
+            "label": "cache key",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "jobs-exp",
+            "from": "jobs",
+            "to": "exp",
+            "label": "batch",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            564.7,
+            690
+          ]
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "jobs-exp",
+            "from": "jobs",
+            "to": "exp",
+            "label": "batch",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "bends": 4,
+          "stretch": 1.326
+        }
+      ],
+      "truncated": false
+    },
+    "hints": [
+      "intake → cache crosses jobs → exp: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "jobs → exp needs 4 bends: move node jobs or exp so they share a row or column with matching centers, or sit diagonally with a clear corner."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

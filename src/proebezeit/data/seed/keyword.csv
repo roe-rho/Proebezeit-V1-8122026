@@ -1,0 +1,82 @@
+role_category_id,lang,keyword,version
+rc_backend_dev,en,backend,v1
+rc_backend_dev,en,developer,v1
+rc_backend_dev,en,software engineer,v1
+rc_backend_dev,en,api,v1
+rc_backend_dev,de,softwareentwickler,v1
+rc_backend_dev,de,entwickler,v1
+rc_backend_dev,de,backend,v1
+rc_frontend_dev,en,frontend,v1
+rc_frontend_dev,en,web developer,v1
+rc_frontend_dev,de,frontend,v1
+rc_frontend_dev,de,webentwickler,v1
+rc_qa_tester,en,qa,v1
+rc_qa_tester,en,test,v1
+rc_qa_tester,en,quality assurance,v1
+rc_qa_tester,en,automation engineer,v1
+rc_qa_tester,de,qa,v1
+rc_qa_tester,de,test,v1
+rc_qa_tester,de,qualitätssicherung,v1
+rc_it_support,en,it support,v1
+rc_it_support,en,helpdesk,v1
+rc_it_support,en,service desk,v1
+rc_it_support,de,it-support,v1
+rc_it_support,de,support,v1
+rc_it_support,de,ticketbearbeitung,v1
+rc_devops,en,devops,v1
+rc_devops,en,system administrator,v1
+rc_devops,en,release,v1
+rc_devops,de,systemadministrator,v1
+rc_devops,de,devops,v1
+rc_business_analyst,en,business analyst,v1
+rc_business_analyst,en,requirements,v1
+rc_business_analyst,de,anforderungen,v1
+rc_business_analyst,de,business analyst,v1
+rc_designer,en,designer,v1
+rc_designer,en,ux,v1
+rc_designer,de,designer,v1
+rc_designer,de,gestaltung,v1
+rc_teacher,en,teacher,v1
+rc_teacher,en,teaching,v1
+rc_teacher,de,lehrer,v1
+rc_teacher,de,lehrerin,v1
+rc_teacher,de,lehrkraft,v1
+rc_teacher,de,unterricht,v1
+rc_it_trainer,en,trainer,v1
+rc_it_trainer,en,training,v1
+rc_it_trainer,de,trainer,v1
+rc_it_trainer,de,schulung,v1
+rc_course_coordinator,en,coordinator,v1
+rc_course_coordinator,en,curriculum,v1
+rc_course_coordinator,de,koordination,v1
+rc_course_coordinator,de,lehrplan,v1
+rc_student_counsellor,en,counsellor,v1
+rc_student_counsellor,en,student advice,v1
+rc_student_counsellor,de,beratung,v1
+rc_student_counsellor,de,betreuung,v1
+rc_admin,en,administration,v1
+rc_admin,en,office,v1
+rc_admin,de,verwaltung,v1
+rc_admin,de,sachbearbeitung,v1
+rc_cnc_operator,en,cnc,v1
+rc_cnc_operator,en,machinist,v1
+rc_cnc_operator,de,cnc,v1
+rc_cnc_operator,de,zerspanung,v1
+rc_cnc_operator,de,zerspanungsmechaniker,v1
+rc_assembler,en,assembly,v1
+rc_assembler,en,assembler,v1
+rc_assembler,de,montage,v1
+rc_assembler,de,monteur,v1
+rc_quality_inspector,en,quality inspector,v1
+rc_quality_inspector,en,inspection,v1
+rc_quality_inspector,de,qualitätsprüfer,v1
+rc_quality_inspector,de,prüfung,v1
+rc_production_planner,en,production planning,v1
+rc_production_planner,en,planner,v1
+rc_production_planner,de,produktionsplanung,v1
+rc_production_planner,de,arbeitsvorbereitung,v1
+rc_logistics,en,logistics,v1
+rc_logistics,en,warehouse,v1
+rc_logistics,de,logistik,v1
+rc_logistics,de,lager,v1
+rc_logistics,de,versand,v1

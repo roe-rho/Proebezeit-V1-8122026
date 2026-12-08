@@ -1,0 +1,5 @@
+conceptType,conceptUri,skillType,preferredLabel,altLabels
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/s1,skill/competence,Versionskontrolle verwenden,
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/s2,skill/competence,Code schreiben,
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/s3,knowledge,Testautomatisierung,
+KnowledgeSkillCompetence,http://data.europa.eu/esco/skill/s4,skill/competence,Schüler unterrichten,

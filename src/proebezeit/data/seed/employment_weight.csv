@@ -1,0 +1,7 @@
+employment_type,weight_milli
+full_time,1000
+part_time,500
+internship,500
+apprenticeship,750
+freelance,1000
+unknown,500

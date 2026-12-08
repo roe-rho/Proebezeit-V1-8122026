@@ -1,0 +1,8 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "test", "type": "shell", "command": ".venv\Scripts\python -m pytest -m \"not requires_local_llm\" -q", "group": { "kind": "test", "isDefault": true } },
+    { "label": "lint", "type": "shell", "command": ".venv\Scripts\python -m ruff check . ; .venv\Scripts\python -m mypy ; .venv\Scripts\lint-imports" },
+    { "label": "build taxonomy", "type": "shell", "command": ".venv\Scripts\python scripts\build_taxonomy.py" }
+  ]
+}

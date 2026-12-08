@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proebezeit · Board playback (static mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --desk:#F6F1E6;--paper:#FFFDF7;--line:#E2DACB;--cork:#C9AE88;
+  --ink:#1E1B18;--ink-muted:#5A5048;--plum:#6B123C;--plum-press:#520D2E;
+  --amber-tag:#FBE3B0;--amber-ink:#7A4B00;--cv-ring:#2E7D32;--syn-ring:#8A837C;
+  --pen-dev:#1F4F86;--pen-dev-s:#A9CFF2;--pen-qa:#23642B;--pen-qa-s:#A8E0A0;
+  --pen-ops:#8A4A0E;--pen-ops-s:#F7C08A;--pen-design:#8C2453;--pen-design-s:#F3B3CF;
+  --pin-cv:#6B123C;--pin-neutral:#8A837C;--string:rgba(60,40,20,.28);
+  --font-display:"Fraunces",Georgia,serif;--font-mono:"JetBrains Mono",ui-monospace,monospace;
+  --font-sans:"Instrument Sans",system-ui,sans-serif;
+  --shadow-paper:0 1px 1px rgba(40,30,20,.08),0 2px 6px rgba(40,30,20,.10);
+  --shadow-lift:0 2px 2px rgba(40,30,20,.10),0 8px 18px rgba(40,30,20,.14);
+  --dur-card:180ms;--ease-out:cubic-bezier(.16,1,.3,1);
+  --cork-texture:
+    radial-gradient(circle at 20% 30%,rgba(120,85,50,.10) 0 1px,transparent 1.5px) 0 0/7px 7px,
+    radial-gradient(circle at 70% 60%,rgba(255,240,215,.12) 0 1px,transparent 1.5px) 0 0/11px 11px,
+    radial-gradient(circle at 40% 80%,rgba(90,60,35,.08) 0 1px,transparent 2px) 0 0/13px 13px,
+    linear-gradient(var(--cork),var(--cork));
+}
+*{box-sizing:border-box}
+html{color-scheme:light}
+body{margin:0;background:var(--desk);color:var(--ink);font:400 14px/1.45 var(--font-sans);min-width:1180px}
+::selection{background:var(--pen-qa-s);color:var(--ink)}
+:focus-visible{outline:2px solid var(--plum);outline-offset:2px}
+button{font:inherit;color:inherit}
+.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+
+/* header */
+header.app{display:flex;align-items:center;gap:32px;height:56px;padding:0 24px;border-bottom:1px solid var(--line);background:var(--desk)}
+.logo-slot{display:flex;align-items:center;height:32px;max-width:160px;text-decoration:none;color:var(--ink)}
+.logo-text{font:600 22px/1 var(--font-display);letter-spacing:-.01em}
+nav.steps ol{display:flex;gap:4px;margin:0;padding:0;list-style:none}
+nav.steps a{display:block;padding:6px 12px;border-radius:4px;color:var(--ink-muted);text-decoration:none;font-weight:500}
+nav.steps a[aria-current="step"]{color:var(--ink);background:var(--paper);box-shadow:var(--shadow-paper)}
+.status{margin-left:auto;font:400 12px/1 var(--font-mono);color:var(--ink-muted)}
+
+main{padding:24px 24px 48px;max-width:1440px;margin:0 auto}
+.title-row{display:flex;align-items:baseline;gap:16px;margin-bottom:12px}
+h1{font:600 28px/1.15 var(--font-display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.title-row .meta{color:var(--ink-muted);font-size:13px}
+.sample{font:500 12px/1 var(--font-sans);color:var(--amber-ink);background:var(--amber-tag);padding:4px 8px;border-radius:2px}
+
+/* control bar */
+.controls{display:flex;align-items:center;gap:8px;height:44px;padding:0 8px;margin-bottom:12px;background:var(--paper);border:1px solid var(--line);border-radius:4px;box-shadow:var(--shadow-paper)}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--line);background:var(--paper);border-radius:4px;cursor:pointer}
+.icon-btn:hover{border-color:var(--ink-muted)}
+.icon-btn.primary{background:var(--plum);border-color:var(--plum);color:#fff}
+.icon-btn.primary:hover{background:var(--plum-press)}
+.icon-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.speed{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;margin-left:8px}
+.speed button{border:0;background:var(--paper);padding:0 12px;height:30px;cursor:pointer;font:500 12px/1 var(--font-mono)}
+.speed button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.clock{margin-left:auto;font:500 13px/1 var(--font-mono)}
+.clock b{font-weight:500}
+.legend{display:flex;gap:16px;margin-left:24px;color:var(--ink-muted);font-size:12px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+
+/* corkboard */
+.board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;padding:14px 8px 24px;background:var(--cork-texture);border-radius:3px;box-shadow:inset 0 0 0 1px rgba(60,40,20,.18),inset 0 2px 8px rgba(60,40,20,.15);min-height:560px}
+.col{position:relative;padding:0 10px;display:flex;flex-direction:column;align-items:stretch}
+.col+.col::before{content:"";position:absolute;left:0;top:18px;bottom:12px;border-left:1px dashed var(--string)}
+.strip{position:relative;margin:0 4px 10px;padding:10px 12px 8px;background:var(--paper);box-shadow:var(--shadow-paper);display:flex;align-items:center;gap:8px;border-radius:1px}
+.strip::after{content:"";position:absolute;top:-4px;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--pin-neutral);box-shadow:0 1px 2px rgba(0,0,0,.35)}
+.strip h2{margin:0;font:600 15px/1.2 var(--font-display)}
+.wip{margin-left:auto;font:500 11px/1 var(--font-mono);padding:3px 7px;border-radius:999px;border:1px solid var(--line);color:var(--ink)}
+.wip.full{border-color:var(--ink)}
+.pen-dev h2{color:var(--pen-dev)}.pen-qa h2{color:var(--pen-qa)}.pen-ops h2{color:var(--pen-ops)}.pen-design h2{color:var(--pen-design)}
+.plain h2{color:var(--ink)}
+
+.workers{display:flex;gap:6px;min-height:34px;margin:0 6px 18px;flex-wrap:wrap}
+.av{position:relative;width:32px;height:32px;padding:2px;border-radius:50%;background:var(--paper);display:grid;place-items:center;font:500 11px/1 var(--font-mono);box-shadow:var(--shadow-paper);border:2px solid var(--syn-ring)}
+.av.cv{border-color:var(--cv-ring)}
+.av.swarm{border-style:dotted;border-color:var(--cv-ring)}
+.av.held{border-color:var(--amber-ink);background:var(--amber-tag);color:var(--amber-ink)}
+.av .why{position:absolute;bottom:-16px;left:50%;transform:translateX(-50%);font:500 11px/1 var(--font-sans);white-space:nowrap;color:var(--ink);background:var(--paper);padding:1px 3px;border-radius:2px}
+
+.cards{display:flex;flex-direction:column;gap:12px;padding:0 2px}
+.card{position:relative;width:100%;text-align:left;background:#fff;border:0;padding:12px 12px 10px;box-shadow:var(--shadow-paper);border-radius:1px;cursor:pointer;transition:transform var(--dur-card) var(--ease-out),box-shadow var(--dur-card) var(--ease-out)}
+.card:hover{box-shadow:var(--shadow-lift)}
+.card:nth-child(4n+1){transform:rotate(-.6deg)}.card:nth-child(4n+2){transform:rotate(.5deg)}
+.card:nth-child(4n+3){transform:rotate(-.3deg)}.card:nth-child(4n){transform:rotate(.8deg)}
+.card::before{content:"";position:absolute;top:-5px;left:50%;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--pin-neutral);box-shadow:0 1px 2px rgba(0,0,0,.4),inset -1px -1px 0 rgba(0,0,0,.15)}
+.card.cvlink::before{background:var(--pin-cv)}
+.card.expedite::after{content:"";position:absolute;top:0;right:0;width:14px;height:14px;background:var(--plum);clip-path:polygon(0 0,100% 100%,0 100%);box-shadow:none}
+.card .top{display:flex;gap:8px;font:500 11px/1 var(--font-mono);color:var(--ink-muted)}
+.card .size{margin-left:auto;border:1px solid var(--line);padding:2px 5px;border-radius:2px;color:var(--ink)}
+.card .t{display:block;margin:6px 0 8px;font:500 13px/1.3 var(--font-sans);color:var(--ink)}
+.card .state{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-muted)}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:2px;font:500 11px/1.2 var(--font-sans)}
+.tag svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tag.freeze{background:var(--amber-tag);color:var(--amber-ink)}
+.tag.rework{border:1px solid var(--ink-muted);color:var(--ink)}
+.mini{width:16px;height:16px;border-radius:50%;background:var(--paper);border:2px dotted var(--cv-ring);display:inline-block}
+.more{align-self:center;margin-top:4px;background:var(--paper);border:0;padding:5px 10px;border-radius:2px;font:500 12px/1.2 var(--font-sans);color:var(--ink);box-shadow:var(--shadow-paper);cursor:pointer}
+
+/* drawer */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:360px;background:var(--paper);box-shadow:-4px 0 16px rgba(40,30,20,.14);padding:24px;transform:translateX(100%);transition:transform 200ms var(--ease-out);overflow:auto}
+.drawer[data-open="true"]{transform:none}
+.drawer h3{font:600 20px/1.2 var(--font-display);margin:4px 0 16px}
+.drawer dl{display:grid;grid-template-columns:120px 1fr;gap:8px 12px;margin:0;font-size:13px}
+.drawer dt{color:var(--ink-muted)}.drawer dd{margin:0}
+.drawer .close{position:absolute;top:16px;right:16px}
+
+/* metrics below */
+.metrics{display:grid;grid-template-columns:1.4fr 1fr;gap:24px;margin-top:24px}
+.sheet{background:var(--paper);box-shadow:var(--shadow-paper);padding:20px 24px;border-radius:2px}
+.sheet h2{font:600 18px/1.2 var(--font-display);margin:0 0 4px}
+.sheet .sub{color:var(--ink-muted);font-size:12px;margin:0 0 12px}
+.figs{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:0}
+.figs div{padding:12px 0;border-top:1px solid var(--line)}
+.figs dt{font-size:12px;color:var(--ink-muted)}
+.figs dd{margin:2px 0 0;font:600 24px/1.1 var(--font-display)}
+.figs dd small{font:400 12px/1 var(--font-sans);color:var(--ink-muted);margin-left:4px}
+svg.cfd text{font:400 11px var(--font-mono);fill:var(--ink-muted)}
+.foot{margin-top:16px;color:var(--ink-muted);font-size:12px}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:0ms!important;animation-duration:0ms!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-reset" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5"/><path d="M3 2.5V5h2.5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3l8 5-8 5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 16 16"><path d="M5.5 3v10M10.5 3v10"/></symbol>
+  <symbol id="i-step" viewBox="0 0 16 16"><path d="M4 3l6 5-6 5z"/><path d="M12.5 3v10"/></symbol>
+  <symbol id="i-back" viewBox="0 0 16 16"><path d="M6 4L2.5 7.5 6 11"/><path d="M3 7.5h6.5a3.5 3.5 0 0 1 0 7H8"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+</svg>
+
+<header class="app">
+  <a class="logo-slot" href="#" aria-label="Proebezeit home"><span class="logo-text">Proebezeit</span></a>
+  <nav class="steps" aria-label="Steps"><ol>
+    <li><a href="#">1 · Upload</a></li><li><a href="#">2 · Review</a></li>
+    <li><a href="#">3 · Industry</a></li><li><a href="#" aria-current="step">4 · Results</a></li>
+  </ol></nav>
+  <span class="status">seed 20261111 · run 0042 / 10,000</span>
+</header>
+
+<main>
+  <div class="title-row">
+    <h1>Software team · swarming on</h1>
+    <span class="meta">wrk_a3f5c891 in Testing/review · other seats synthetic</span>
+    <span class="sample">Sample values</span>
+  </div>
+
+  <div class="controls" role="toolbar" aria-label="Playback">
+    <button class="icon-btn" aria-label="Reset"><svg><use href="#i-reset"/></svg></button>
+    <button class="icon-btn primary" id="play" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
+    <button class="icon-btn" aria-label="Step one event"><svg><use href="#i-step"/></svg></button>
+    <div class="speed" role="group" aria-label="Speed">
+      <button aria-pressed="true">1×</button><button aria-pressed="false">5×</button><button aria-pressed="false">20×</button>
+    </div>
+    <div class="legend" aria-hidden="true">
+      <span><i class="av cv" style="width:14px;height:14px"></i>CV</span>
+      <span><i class="av" style="width:14px;height:14px"></i>synthetic</span>
+      <span><i class="av swarm" style="width:14px;height:14px"></i>swarming</span>
+      <span><i class="av held" style="width:14px;height:14px"></i>held</span>
+    </div>
+    <span class="clock num">hour <b>18.5</b> / 240</span>
+  </div>
+
+  <section class="board" aria-label="Kanban board">
+    <!-- Backlog -->
+    <div class="col">
+      <div class="strip plain"><h2>Backlog</h2><span class="wip">14</span></div>
+      <div class="workers"></div>
+      <div class="cards">
+        <button class="card" data-id="30"><span class="top"><span>#30</span><span class="size">M</span></span><span class="t">Add booking-flow regression tests</span><span class="state">waiting</span></button>
+        <button class="card" data-id="31"><span class="top"><span>#31</span><span class="size">S</span></span><span class="t">Update an API dependency</span><span class="state">waiting</span></button>
+        <button class="card" data-id="32"><span class="top"><span>#32</span><span class="size">L</span></span><span class="t">Migrate the legacy user data store</span><span class="state">waiting</span></button>
+        <button class="card" data-id="33"><span class="top"><span>#33</span><span class="size">S</span></span><span class="t">Fix date parsing in invoices</span><span class="state">waiting</span></button>
+        <button class="more">+10 more</button>
+      </div>
+    </div>
+    <!-- Refinement -->
+    <div class="col">
+      <div class="strip pen-design"><h2>Refinement</h2><span class="wip num">1 / 3</span></div>
+      <div class="workers"><span class="av">S1</span><span class="av">S2</span></div>
+      <div class="cards">
+        <button class="card" data-id="29"><span class="top"><span>#29</span><span class="size">M</span></span><span class="t">Patch a production API regression</span><span class="state">in progress · S1</span></button>
+      </div>
+    </div>
+    <!-- Development -->
+    <div class="col">
+      <div class="strip pen-dev"><h2>Development</h2><span class="wip full num">3 / 3</span></div>
+      <div class="workers"><span class="av">S3</span><span class="av">S4</span><span class="av held">S5<span class="why">held</span></span></div>
+      <div class="cards">
+        <button class="card" data-id="21"><span class="top"><span>#21</span><span class="size">L</span></span><span class="t">Migrate the legacy user data store</span><span class="state">in progress · S3</span></button>
+        <button class="card expedite" data-id="23"><span class="top"><span>#23</span><span class="size">M</span></span><span class="t">Patch a production API regression</span><span class="state">expedite · S4</span></button>
+        <button class="card" data-id="22"><span class="top"><span>#22</span><span class="size">S</span></span><span class="t">Update an API dependency</span><span class="state"><span class="tag freeze"><svg><use href="#i-pause"/></svg>freeze 1.4 h</span></span></button>
+      </div>
+    </div>
+    <!-- Testing/review: CV home -->
+    <div class="col">
+      <div class="strip pen-qa"><h2>Testing/review</h2><span class="wip full num">3 / 3</span></div>
+      <div class="workers"><span class="av">S6</span><span class="av">S8</span></div>
+      <div class="cards">
+        <button class="card" data-id="19"><span class="top"><span>#19</span><span class="size">S</span></span><span class="t">Update an API dependency</span><span class="state">in progress · S6</span></button>
+        <button class="card" data-id="20"><span class="top"><span>#20</span><span class="size">M</span></span><span class="t">Add booking-flow regression tests</span><span class="state"><span class="tag rework"><svg><use href="#i-back"/></svg>rework · attempt 2</span></span></button>
+        <button class="card" data-id="18"><span class="top"><span>#18</span><span class="size">M</span></span><span class="t">Add booking-flow regression tests</span><span class="state">in progress · S8</span></button>
+      </div>
+    </div>
+    <!-- Release: CV worker swarming downstream -->
+    <div class="col">
+      <div class="strip pen-ops"><h2>Release</h2><span class="wip num">2 / 3</span></div>
+      <div class="workers"><span class="av">S7</span><span class="av swarm">CV<span class="why">swarm</span></span></div>
+      <div class="cards">
+        <button class="card" data-id="16"><span class="top"><span>#16</span><span class="size">L</span></span><span class="t">Migrate the legacy user data store</span><span class="state">in progress · S7</span></button>
+        <button class="card cvlink" data-id="17"><span class="top"><span>#17</span><span class="size">S</span></span><span class="t">Update an API dependency</span><span class="state"><span class="mini" aria-hidden="true"></span>swarming · CV</span></button>
+      </div>
+    </div>
+    <!-- Done -->
+    <div class="col">
+      <div class="strip plain"><h2>Done</h2><span class="wip num">9</span></div>
+      <div class="workers"></div>
+      <div class="cards">
+        <button class="card cvlink" data-id="15"><span class="top"><span>#15</span><span class="size">S</span></span><span class="t">Update an API dependency</span><span class="state num">lead 16.2 h</span></button>
+        <button class="card" data-id="14"><span class="top"><span>#14</span><span class="size">M</span></span><span class="t">Add booking-flow regression tests</span><span class="state num">lead 15.0 h</span></button>
+        <button class="card cvlink" data-id="13"><span class="top"><span>#13</span><span class="size">S</span></span><span class="t">Fix date parsing in invoices</span><span class="state num">lead 13.1 h</span></button>
+        <button class="card" data-id="12"><span class="top"><span>#12</span><span class="size">M</span></span><span class="t">Rotate service credentials</span><span class="state num">lead 12.4 h</span></button>
+        <button class="more">+5 more</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="metrics" aria-label="Run metrics">
+    <div class="sheet">
+      <h2>Cumulative flow</h2>
+      <p class="sub">Shaded area = D_CFD, unfinished item-hours since t = 0 (backlog included)</p>
+      <svg class="cfd" viewBox="0 0 560 200" width="100%" role="img" aria-label="Cumulative flow: 30 arrivals at hour 0, 9 done by hour 18.5">
+        <defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#6B123C" stroke-opacity=".28" stroke-width="2"/></pattern></defs>
+        <line x1="40" y1="170" x2="540" y2="170" stroke="#E2DACB"/><line x1="40" y1="20" x2="40" y2="170" stroke="#E2DACB"/>
+        <polygon fill="url(#hatch)" points="40,20 540,20 540,125 480,125 440,130 400,135 360,140 330,145 300,150 260,155 220,160 170,165 120,170 40,170"/>
+        <polyline fill="none" stroke="#1E1B18" stroke-width="1.75" points="40,20 540,20"/>
+        <polyline fill="none" stroke="#23642B" stroke-width="2" points="40,170 120,170 170,165 220,160 260,155 300,150 330,145 360,140 400,135 440,130 480,125 540,125"/>
+        <text x="8" y="24">30</text><text x="16" y="174">0</text><text x="500" y="190">h 18.5</text>
+        <text x="46" y="14">arrivals</text><text x="452" y="118">done</text>
+      </svg>
+    </div>
+    <div class="sheet">
+      <h2>This run so far</h2>
+      <p class="sub">Speed changes the display only</p>
+      <dl class="figs">
+        <div><dt>Throughput</dt><dd class="num">0.49<small>cards / h</small></dd></div>
+        <div><dt>Average WIP</dt><dd class="num">7.8<small>cards</small></dd></div>
+        <div><dt>Flow efficiency</dt><dd class="num">61<small>%</small></dd></div>
+        <div><dt>Handoff freeze</dt><dd class="num">3.2<small>h</small></dd></div>
+        <div><dt>S_up</dt><dd class="num">14<small>%</small></dd></div>
+        <div><dt>D_CFD</dt><dd class="num">212<small>item-h</small></dd></div>
+      </dl>
+    </div>
+  </section>
+  <p class="foot">Simulated under stated assumptions · not a judgement of the person.</p>
+</main>
+
+<aside class="drawer" id="drawer" aria-label="Card details" data-open="false">
+  <button class="icon-btn close" id="close" aria-label="Close details"><svg><use href="#i-x"/></svg></button>
+  <span class="num" id="d-id" style="color:var(--ink-muted)">#22</span>
+  <h3 id="d-title">Update an API dependency</h3>
+  <dl>
+    <dt>Size</dt><dd>S · 2 h median</dd>
+    <dt>Stage</dt><dd>Development (done)</dd>
+    <dt>State</dt><dd>Freeze · waiting for a Testing slot</dd>
+    <dt>Held worker</dt><dd>S5</dd>
+    <dt>Attempt</dt><dd class="num">1</dd>
+    <dt>Lead so far</dt><dd class="num">14.1 h</dd>
+    <dt>Draw index</dt><dd class="num">[card 22, stage 2, attempt 1]</dd>
+  </dl>
+</aside>
+
+<script>
+// Mockup behaviour only: drawer open/close, Esc closes, speed toggle, play/pause icon.
+const drawer = document.getElementById('drawer');
+document.querySelectorAll('.card').forEach(c => c.addEventListener('click', () => {
+  document.getElementById('d-id').textContent = '#' + c.dataset.id;
+  document.getElementById('d-title').textContent = c.querySelector('.t').textContent;
+  drawer.dataset.open = 'true'; document.getElementById('close').focus();
+}));
+document.getElementById('close').addEventListener('click', () => drawer.dataset.open = 'false');
+document.addEventListener('keydown', e => { if (e.key === 'Escape') drawer.dataset.open = 'false'; });
+document.querySelectorAll('.speed button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.speed button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+}));
+const play = document.getElementById('play');
+play.addEventListener('click', () => {
+  const paused = play.getAttribute('aria-label') === 'Play';
+  play.setAttribute('aria-label', paused ? 'Pause' : 'Play');
+  play.querySelector('use').setAttribute('href', paused ? '#i-pause' : '#i-play');
+});
+</script>
+</body>
+</html>

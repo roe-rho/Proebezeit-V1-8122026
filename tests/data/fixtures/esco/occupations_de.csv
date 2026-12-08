@@ -1,0 +1,5 @@
+conceptType,conceptUri,iscoGroup,preferredLabel,altLabels
+Occupation,http://data.europa.eu/esco/occupation/o1,2512,Softwareentwickler/Softwareentwicklerin,
+Occupation,http://data.europa.eu/esco/occupation/o2,2512,Webentwickler/Webentwicklerin,
+Occupation,http://data.europa.eu/esco/occupation/o3,2519,Softwaretester/Softwaretesterin,
+Occupation,http://data.europa.eu/esco/occupation/o4,2341,Grundschullehrer/Grundschullehrerin,

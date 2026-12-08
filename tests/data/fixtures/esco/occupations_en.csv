@@ -1,0 +1,6 @@
+conceptType,conceptUri,iscoGroup,preferredLabel,altLabels
+Occupation,http://data.europa.eu/esco/occupation/o1,2512,software developer,"programmer
+coder"
+Occupation,http://data.europa.eu/esco/occupation/o2,2512,web developer,
+Occupation,http://data.europa.eu/esco/occupation/o3,2519,software tester,QA tester
+Occupation,http://data.europa.eu/esco/occupation/o4,2341,primary school teacher,

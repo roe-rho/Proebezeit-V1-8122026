@@ -1,0 +1,19 @@
+id,industry_id,label_en,label_de,position,is_default,pen,version
+sw_refinement,software,Refinement,Verfeinerung,1,0,design,v1
+sw_development,software,Development,Entwicklung,2,1,dev,v1
+sw_testing_review,software,Testing/review,Test/Review,3,1,qa,v1
+sw_release,software,Release,Release,4,0,ops,v1
+sw_operations,software,Operations,Betrieb,5,0,ops,v1
+sw_support,software,Support,Support,6,0,ops,v1
+mf_preparation,manufacturing,Preparation,Vorbereitung,1,0,ops,v1
+mf_production_assembly,manufacturing,Production/assembly,Produktion/Montage,2,1,mfg,v1
+mf_quality_inspection,manufacturing,Quality inspection,Qualitätsprüfung,3,1,qa,v1
+mf_machining,manufacturing,Machining,Zerspanung,4,0,mfg,v1
+mf_packaging,manufacturing,Packaging,Verpackung,5,0,ops,v1
+mf_shipping,manufacturing,Shipping,Versand,6,0,ops,v1
+ed_planning,education,Planning,Planung,1,0,design,v1
+ed_preparation,education,Preparation,Vorbereitung,2,1,edu,v1
+ed_delivery,education,Delivery,Durchführung,3,1,edu,v1
+ed_assessment,education,Assessment,Bewertung,4,0,qa,v1
+ed_admin_it,education,Admin & IT,Verwaltung & IT,5,0,ops,v1
+ed_student_support,education,Student support,Betreuung,6,0,edu,v1

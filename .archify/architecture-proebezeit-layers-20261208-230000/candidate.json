@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Proebezeit — layered architecture (privacy wall)",
+    "output": "docs/architecture.html",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "layout": {"mode": "auto"},
+  "components": [
+    {"id": "ui", "type": "frontend", "label": "Frontend", "sublabel": "Upload · Review · Industry · Results", "tag": "L1 Presentation",
+     "explanation": "Static frontend/ served by Flask on the same origin. Renders data with textContent only; Socket.IO client receives progress, telemetry and playback frames."},
+    {"id": "app", "type": "backend", "label": "Flask app", "sublabel": "routes · token · CSP · UUID check", "tag": "L2 Application"},
+    {"id": "jobs", "type": "backend", "label": "Job queue", "sublabel": "Ollama lock · batch runner", "tag": "L2 Application"},
+    {"id": "ws", "type": "messagebus", "label": "Socket.IO emitter", "sublabel": "threading mode", "tag": "L2 Application"},
+    {"id": "intake", "type": "backend", "label": "Intake pipeline", "sublabel": "gate · OCR · segment · verify · seal", "tag": "L3 Domain",
+     "explanation": "gate, text_pdf, ocr, normalize, hidden_text, segmenter, ai_client, esco_retriever, verifier, dates, offsets, matrix, sealer, audit, cache. The only domain package that sees CV text."},
+    {"id": "ollama", "type": "external", "label": "Ollama", "sublabel": "qwen3:4b · 127.0.0.1:11434"},
+    {"id": "wall", "type": "security", "label": "WorkerInputV1", "sublabel": "privacy wall · SHA-256 sealed",
+     "explanation": "The only object that crosses from intake into simulation: anonymous matrix + stage fits + seal. Enforced by an import-linter contract (sim/experiments may not import intake)."},
+    {"id": "exp", "type": "backend", "label": "Experiment runner", "sublabel": "rotation · team · sensitivity", "tag": "L3 Domain"},
+    {"id": "sim", "type": "backend", "label": "SimPy engine", "sublabel": "board · CRN · swarming · metrics", "tag": "L3 Domain"},
+    {"id": "eval", "type": "backend", "label": "Eval harness", "sublabel": "generator · Hungarian · stats", "tag": "beside Domain"},
+    {"id": "taxdb", "type": "database", "label": "local_taxonomy.db", "sublabel": "ESCO 1.2.1 + own tables · read-only", "tag": "L4 Data"},
+    {"id": "index", "type": "database", "label": "ESCO index", "sublabel": "multilingual-e5-small", "tag": "L4 Data"},
+    {"id": "cache", "type": "database", "label": "cache/", "sublabel": "proposed pointers only", "tag": "L4 Data"},
+    {"id": "workspace", "type": "database", "label": "workspaces/<uuid>", "sublabel": "profile · run CSVs · audit.jsonl", "tag": "L4 Data"},
+    {"id": "gold", "type": "database", "label": "gold/", "sublabel": "frozen set · real CVs git-ignored", "tag": "L4 Data"}
+  ],
+  "boundaries": [
+    {"kind": "security-group", "label": "Personal-data zone (CV text)", "wraps": ["intake", "ollama", "cache"]}
+  ],
+  "connections": [
+    {"id": "ui-app", "from": "ui", "to": "app", "label": "JSON + token", "variant": "emphasis"},
+    {"id": "ws-ui", "from": "ws", "to": "ui", "label": "WS frames", "variant": "dashed"},
+    {"id": "app-jobs", "from": "app", "to": "jobs", "label": "enqueue"},
+    {"id": "jobs-intake", "from": "jobs", "to": "intake", "label": "one CV at a time", "variant": "emphasis"},
+    {"id": "intake-ollama", "from": "intake", "to": "ollama", "label": "one entry per call", "variant": "security"},
+    {"id": "intake-taxdb", "from": "intake", "to": "taxdb", "label": "category IDs"},
+    {"id": "intake-index", "from": "intake", "to": "index", "label": "top-10 ESCO"},
+    {"id": "intake-cache", "from": "intake", "to": "cache", "label": "cache key"},
+    {"id": "intake-wall", "from": "intake", "to": "wall", "label": "seal", "variant": "security"},
+    {"id": "wall-workspace", "from": "wall", "to": "workspace", "label": "profile.json"},
+    {"id": "jobs-exp", "from": "jobs", "to": "exp", "label": "batch"},
+    {"id": "exp-wall", "from": "workspace", "to": "exp", "label": "WorkerInputV1 only", "variant": "security"},
+    {"id": "exp-sim", "from": "exp", "to": "sim", "label": "arms × seeds"},
+    {"id": "exp-workspace", "from": "exp", "to": "workspace", "label": "1 CSV row/run", "variant": "dashed"},
+    {"id": "jobs-ws", "from": "jobs", "to": "ws", "label": "progress"},
+    {"id": "eval-intake", "from": "eval", "to": "intake", "label": "public API"},
+    {"id": "eval-gold", "from": "eval", "to": "gold", "label": "read frozen set"}
+  ],
+  "cards": [
+    {"dot": "cyan", "title": "Dependency rule", "items": ["Layers call only downward: Presentation → Application → Domain → Data", "Application never opens SQLite or Ollama directly"]},
+    {"dot": "rose", "title": "Privacy wall", "items": ["Only WorkerInputV1 crosses from intake to simulation", "sim/ and experiments/ may not import intake/ (import-linter)", "Everything binds to 127.0.0.1"]},
+    {"dot": "emerald", "title": "Eval harness", "items": ["Sits beside the Domain layer", "Never reads workspaces/ of real users; real CVs only from git-ignored gold/real/"]}
+  ]
+}

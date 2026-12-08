@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "3be515bf-8b5e-479a-94f8-dfcadf3738dd",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-proebezeit-layers-20261208-230000\\candidate.json",
+  "output": "C:\\Users\\HP Envy X360\\Proebezeit V1\\docs\\architecture.html",
+  "specification": {
+    "sha256": "a20ab6082cec251865244b908fece3cf5b26ff2b95f38a78883207df9bf9ed4a",
+    "bytes": 5104
+  },
+  "artifact": {
+    "sha256": "e96c45e434a4660a54be162beb8ea5dbb0b44564ae0905223a2e44399d0e5bc1",
+    "bytes": 968207
+  }
+}

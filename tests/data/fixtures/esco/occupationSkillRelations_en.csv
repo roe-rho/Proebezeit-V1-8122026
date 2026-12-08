@@ -1,0 +1,10 @@
+occupationUri,relationType,skillType,skillUri
+http://data.europa.eu/esco/occupation/o1,essential,,http://data.europa.eu/esco/skill/s1
+http://data.europa.eu/esco/occupation/o1,essential,,http://data.europa.eu/esco/skill/s2
+http://data.europa.eu/esco/occupation/o2,essential,,http://data.europa.eu/esco/skill/s2
+http://data.europa.eu/esco/occupation/o2,optional,,http://data.europa.eu/esco/skill/s1
+http://data.europa.eu/esco/occupation/o2,essential,,http://data.europa.eu/esco/skill/s1
+http://data.europa.eu/esco/occupation/o3,essential,,http://data.europa.eu/esco/skill/s3
+http://data.europa.eu/esco/occupation/o3,optional,,http://data.europa.eu/esco/skill/s2
+http://data.europa.eu/esco/occupation/o4,essential,,http://data.europa.eu/esco/skill/s4
+http://data.europa.eu/esco/occupation/o9,essential,,http://data.europa.eu/esco/skill/s1

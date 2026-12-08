@@ -1,0 +1,4 @@
+rule_set,novice_factor_milli,eligible_min_months
+off-v1,1000,3
+mild-v1,1250,3
+steep-v1,1250,3
