@@ -24,6 +24,7 @@ def _card(c: dict[str, Any]) -> dict[str, Any]:
         "wait": c["wait"],
         "lead": c["lead"],
         "stage_idx": c["stage_idx"],
+        "age": c["age"],
     }
 
 
@@ -53,3 +54,43 @@ def compact(frame: dict[str, Any], stage_ids: tuple[str, ...]) -> dict[str, Any]
 
 def compact_all(frames: list[dict[str, Any]], stage_ids: tuple[str, ...]) -> list[dict[str, Any]]:
     return [compact(f, stage_ids) for f in frames]
+
+
+SERIES_KEYS = (
+    "wip",
+    "avg_wip",
+    "throughput_per_h",
+    "flow_eff",
+    "s_up",
+    "freeze_h",
+    "d_cfd",
+    "done",
+)
+
+
+def series(frames: list[dict[str, Any]], points: int = 160) -> dict[str, Any]:
+    """Sample the run on a regular time grid (value of the last event at or before each time).
+
+    A regular grid is what makes the CFD and the trend lines read smoothly (like a daily-sampled
+    CFD); the values are the engine's, not interpolated.
+    """
+    end = float(frames[-1]["t"])
+    grid = [end * k / points for k in range(points + 1)] if end > 0 else [0.0]
+    out: dict[str, list[Any]] = {
+        "t": [],
+        "arrived": [],
+        "reached": [],
+        **{k: [] for k in SERIES_KEYS},
+    }
+    j = 0
+    for t in grid:
+        while j + 1 < len(frames) and frames[j + 1]["t"] <= t + 1e-12:
+            j += 1
+        f = frames[j]
+        out["t"].append(round(t, 4))
+        out["arrived"].append(f["cfd"]["arrived"])
+        out["reached"].append(list(f["cfd"]["reached"]))
+        m = f["metrics"]
+        for k in SERIES_KEYS:
+            out[k].append(m[k])
+    return out

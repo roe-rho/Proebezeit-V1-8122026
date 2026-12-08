@@ -20,7 +20,7 @@ from proebezeit.experiments.profiles import demo_worker
 from proebezeit.experiments.rotation import cv_seat, place
 from proebezeit.models.sim import BoardConfig
 from proebezeit.sim.engine import RunResult, run_board
-from proebezeit.sim.playback import compact_all
+from proebezeit.sim.playback import compact_all, series
 from proebezeit.sim.scenarios import industry_board
 
 bp = Blueprint("api", __name__, url_prefix="/api")
@@ -103,6 +103,8 @@ def create_run() -> Any:
         },
         "swarming": cfg.swarming,
         "frames": frames,
+        "series": series(result.frames),
+        "card_records": result.cards,
         "final": result.metrics.model_dump(mode="json"),
         "worker_times": result.worker_times,
     }  # fmt: skip

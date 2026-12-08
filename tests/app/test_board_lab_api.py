@@ -119,3 +119,21 @@ def test_presets(client: FlaskClient) -> None:
     assert all(len(i["stages"]) == 6 for i in p["industries"])
     assert p["limits"]["wip"] == [1, 20]
     assert not any(isinstance(v, float) and math.isnan(v) for v in p["defaults"].values())
+
+
+def test_live_analytics_payload(client: FlaskClient) -> None:
+    j = client.post("/api/board/runs", json=BODY, base_url=BASE).get_json()
+    S = j["series"]
+    assert S["t"][0] == 0.0 and S["t"][-1] == pytest.approx(j["frames"][-1]["t"])
+    assert all(a <= b for a, b in zip(S["t"], S["t"][1:], strict=False))
+    assert S["d_cfd"][-1] == pytest.approx(j["final"]["d_cfd"])
+    m = j["frames"][-1]["metrics"]
+    assert m["lead_p85"] == pytest.approx(j["final"]["lead_p85"])
+    assert m["cycle_p95"] == pytest.approx(j["final"]["cycle_p95"])
+    freeze = sum(v["freeze"] for v in m["stage_state_h"].values())
+    assert freeze == pytest.approx(j["final"]["freeze_h"], abs=1e-2)
+    makespan = j["final"]["makespan_h"]
+    for w in m["worker_state_h"].values():
+        assert sum(w.values()) == pytest.approx(makespan, abs=1e-2)
+    recs = j["card_records"]
+    assert len(recs) == 20 and all(r["cycle"] <= r["lead"] for r in recs)

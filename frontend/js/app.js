@@ -2,7 +2,7 @@
 import { h, icon, $ } from "./dom.js";
 import { fmt1, fmt2, pct, int } from "./format.js";
 import { Board } from "./board.js";
-import { drawCfd } from "./cfd.js";
+import { Dashboard } from "./dashboard.js";
 
 const state = { presets: null, run: null, i: 0, playing: false, speed: 1, clock: 0, last: 0, opener: null };
 
@@ -133,13 +133,39 @@ async function submit(ev) {
   } catch (e) {
     $("form-error").textContent = e.message;
   } finally {
+    $("board").classList.remove("busy");
     btn.disabled = false;
     btn.textContent = "Run simulation";
   }
 }
 
 // ------------------------------------------------------------------ playback
-const board = new Board($("board"), { onCard: openCard, onMore: openList });
+const board = new Board($("board"), { onCard: openCard, onMore: openList, onRemove: removeColumn, onAdd: addColumn });
+const dash = new Dashboard();
+let dashPending = false;
+
+function setStageOnBoard(stageId, on) {
+  const tr = $("stage-rows").querySelector(`tr[data-stage="${stageId}"]`);
+  const box = tr.querySelector("input[name=use]");
+  box.checked = on;
+  box.dispatchEvent(new Event("change"));
+}
+
+function removeColumn(stageId) {
+  if (chosenStages().length <= 1) return;
+  setStageOnBoard(stageId, false);
+  rerun();
+}
+
+function addColumn(stageId) {
+  setStageOnBoard(stageId, true);
+  rerun();
+}
+
+function rerun() {
+  $("board").classList.add("busy");
+  $("setup-form").requestSubmit();
+}
 
 function loadRun(run, req) {
   pause();
@@ -150,14 +176,14 @@ function loadRun(run, req) {
   $("title").textContent = `${ind.label} board${run.swarming ? " · swarming on" : ""}`;
   const cvText = run.cv ? `demo CV worker in ${run.columns.find((c) => c.id === run.cv.home).label} (${run.cv.rule_set})` : "all seats synthetic";
   $("meta").textContent = `${run.columns.length} stages · ${run.cards} cards · ${cvText}`;
-  board.mount(run);
+  const onBoard = new Set(run.columns.map((c) => c.id));
+  board.mount(run, ind.stages.filter((st) => !onBoard.has(st.id)));
+  dash.mount(run);
   const scrub = $("pb-scrub");
   scrub.max = String(run.frames.length - 1);
   for (const id of ["pb-reset", "pb-play", "pb-step", "pb-scrub"]) $(id).disabled = false;
   fillExport(run);
-  $("setup").open = false;
   show(0, false);
-  $("pb-play").focus();
   void req;
 }
 
@@ -166,28 +192,18 @@ function show(i, animate) {
   state.i = Math.max(0, Math.min(i, run.frames.length - 1));
   const f = run.frames[state.i];
   board.render(f, animate);
-  drawCfd($("cfd"), run, state.i);
-  renderFigures(f, state.i === run.frames.length - 1);
+  renderFinal(state.i === run.frames.length - 1);
+  if (!dashPending) {
+    dashPending = true;
+    requestAnimationFrame(() => { dashPending = false; if (state.run) dash.render(state.i); });
+  }
   $("pb-scrub").value = String(state.i);
   $("clock").textContent = `hour ${fmt1(f.t)} / ${run.horizon_h}`;
   $("status").textContent = `seed ${run.seed} · event ${state.i} / ${run.frames.length - 1}`;
   if (state.i === run.frames.length - 1) pause();
 }
 
-function renderFigures(f, atEnd) {
-  const m = f.metrics;
-  const fig = (label, value, unit) => h("div", {}, h("dt", { text: label }),
-    h("dd", { class: "num" }, value, unit ? h("small", { text: unit }) : null));
-  $("figs").replaceChildren(
-    fig("Throughput", fmt2(m.throughput_per_h), "cards / h"),
-    fig("Average WIP", fmt1(m.avg_wip), "cards"),
-    fig("Flow efficiency", pct(m.flow_eff), "%"),
-    fig("Handoff freeze", fmt1(m.freeze_h), "h"),
-    fig("S_up (starved)", pct(m.s_up), "%"),
-    fig("D_CFD", int(m.d_cfd), "item-h"),
-    fig("Done", `${m.done}`, `of ${state.run.cards}`),
-    fig("Rework returns", `${m.rework}`, m.block_h > 0 ? `· blocked ${fmt1(m.block_h)} h` : null),
-  );
+function renderFinal(atEnd) {
   const fin = $("final");
   if (atEnd) {
     const r = state.run.final;
@@ -321,7 +337,7 @@ function fillExport(run) {
 
 // ------------------------------------------------------------------ wiring
 async function init() {
-  board.empty("Set up a board and press Run simulation. The run plays back here, event by event.");
+  board.empty("Loading the board…");
   try {
     state.presets = await api("/api/board/presets");
   } catch (e) {
@@ -335,6 +351,11 @@ async function init() {
   $("f-seed").min = 0;
   resetForm();
   $("setup-sub").textContent = `Pull system, closed batch, horizon ${P.horizon_h} h`;
+  $("setup").open = false;
+  $("cfd-dcfd").addEventListener("change", () => state.run && dash.render(state.i));
+  let resizeT;
+  new ResizeObserver(() => { clearTimeout(resizeT); resizeT = setTimeout(() => state.run && dash.render(state.i), 120); }).observe(document.querySelector(".dash"));
+  setTimeout(() => $("setup-form").requestSubmit(), 0);
 
   $("f-industry").addEventListener("change", fillStageRows);
   $("f-cv").addEventListener("change", syncCvControls);

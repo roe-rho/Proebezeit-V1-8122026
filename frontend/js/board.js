@@ -10,10 +10,12 @@ const WORKER_WORDS = {
 };
 
 export class Board {
-  constructor(root, { onCard, onMore }) {
+  constructor(root, { onCard, onMore, onRemove, onAdd }) {
     this.root = root;
     this.onCard = onCard;
     this.onMore = onMore;
+    this.onRemove = onRemove;
+    this.onAdd = onAdd;
     this.cardEls = new Map();
     this.run = null;
   }
@@ -27,29 +29,60 @@ export class Board {
     this.run = null;
     this.cardEls.clear();
     clear(this.root);
+    this.root.style.removeProperty("grid-template-columns");
     this.root.style.setProperty("--cols", "1");
     this.root.append(h("div", { class: "empty-board" }, h("p", { text: message })));
   }
 
-  mount(run) {
+  // available: stages of the industry not on the board (for the "Add column" slot)
+  mount(run, available = []) {
     this.run = run;
     this.cardEls.clear();
     clear(this.root);
-    const cols = [{ id: "backlog", label: "Backlog", pen: "plain" }, ...run.columns,
-      { id: "done", label: "Done", pen: "plain" }];
-    this.root.style.setProperty("--cols", String(cols.length));
+    const stages = run.columns;
+    const canAdd = available.length > 0 && stages.length < 6;
+    const tracks = [`repeat(${stages.length + 1}, minmax(0, 1fr))`, canAdd ? "112px" : null, "minmax(0, 1fr)"];
+    this.root.style.setProperty("grid-template-columns", tracks.filter(Boolean).join(" "));
     this.cols = new Map();
-    for (const c of cols) {
+    const make = (c, isStage) => {
       const wip = h("span", { class: "wip num" });
       const workers = h("div", { class: "workers" });
       const cards = h("div", { class: "cards" });
       const pen = c.pen === "plain" ? "plain" : `pen-${c.pen}`;
+      const remove = isStage ? h("button", {
+        class: "col-x", type: "button", title: `Remove ${c.label}`, "aria-label": `Remove the ${c.label} column`,
+        disabled: stages.length <= 1, on: { click: () => this.onRemove(c.id) },
+      }, icon("i-x")) : null;
       const col = h("div", { class: "col", data: { col: c.id } },
-        h("div", { class: `strip ${pen}` }, h("h2", { text: c.label, title: c.label }), wip),
+        h("div", { class: `strip ${pen}` }, h("h2", { title: c.label }, h("span", { class: "hl", text: c.label })), wip, remove),
         workers, cards);
       this.root.append(col);
       this.cols.set(c.id, { wip, workers, cards, label: c.label });
-    }
+    };
+    make({ id: "backlog", label: "Backlog", pen: "plain" }, false);
+    for (const c of stages) make(c, true);
+    if (canAdd) this.root.append(this.addSlot(available));
+    make({ id: "done", label: "Done", pen: "plain" }, false);
+  }
+
+  addSlot(available) {
+    const menu = h("ul", { class: "add-menu", role: "menu", hidden: true },
+      ...available.map((st) => h("li", { role: "none" }, h("button", {
+        type: "button", role: "menuitem", on: { click: () => { close(); this.onAdd(st.id); } },
+      }, h("span", { class: "pos num", text: String(st.position) }), st.label))));
+    const btn = h("button", { class: "add-col", type: "button", "aria-haspopup": "menu", "aria-expanded": "false" },
+      icon("i-plus"), "Add column");
+    const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = menu.hidden;
+      menu.hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+      if (open) menu.querySelector("button")?.focus();
+    });
+    document.addEventListener("click", (e) => { if (!menu.contains(e.target)) close(); });
+    menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); btn.focus(); } });
+    return h("div", { class: "col add" }, btn, menu);
   }
 
   // ---------------------------------------------------------------- per frame

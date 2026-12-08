@@ -19,6 +19,7 @@
   <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
   <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5"/></symbol>
   <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
   <symbol id="i-block" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></symbol>
 </svg>
 
@@ -61,7 +62,7 @@
       </div>
       <table class="stages" aria-describedby="stages-cap">
         <caption id="stages-cap" class="visually-hidden">Stages of the board: on or off, WIP limit, synthetic workers, demo CV months</caption>
-        <thead><tr><th scope="col">Use</th><th scope="col">#</th><th scope="col">Stage</th><th scope="col">WIP limit</th><th scope="col">Workers</th><th scope="col">Demo CV months</th></tr></thead>
+        <thead><tr><th scope="col">On board</th><th scope="col">#</th><th scope="col">Stage</th><th scope="col">WIP limit</th><th scope="col">Workers</th><th scope="col">Demo CV months</th></tr></thead>
         <tbody id="stage-rows"></tbody>
       </table>
       <div class="form-actions">
@@ -87,22 +88,48 @@
   </div>
 
   <section class="board" id="board" aria-label="Kanban board"></section>
+  <p class="board-note">Add or remove columns right on the board (the × on a column, or “Add column”); the board re-runs with the same seed.</p>
 
-  <section class="metrics" aria-label="Run metrics">
-    <div class="sheet">
-      <h2>Cumulative flow</h2>
-      <p class="sub">Shaded area = D_CFD, unfinished item-hours since t = 0 (backlog included)</p>
-      <svg class="cfd" id="cfd" viewBox="0 0 560 210" role="img" aria-label="Cumulative flow diagram"></svg>
-      <div class="cfd-key" aria-hidden="true">
-        <span><i></i>arrived</span><span><i class="stage"></i>reached stage</span><span><i class="done"></i>done</span>
-        <span><svg viewBox="0 0 16 10"><path d="M0 10L10 0M6 10L16 0M-4 6L2 0M12 10L16 6" stroke="#6B123C" stroke-opacity=".4" stroke-width="2"/></svg>D_CFD</span>
+  <section class="dash" aria-label="Live flow analytics">
+    <div class="dash-row r-cfd">
+      <div class="sheet">
+        <div class="sheet-head"><h2>Cumulative flow</h2>
+          <label class="check small"><input type="checkbox" id="cfd-dcfd">Show D_CFD area</label></div>
+        <p class="sub">Cards per column over time, sampled on a regular grid. Hatched area = D_CFD (unfinished item-hours since t = 0).</p>
+        <svg class="viz" id="cfd" role="img" aria-label="Cumulative flow diagram"></svg>
+        <div class="viz-legend" id="cfd-legend" aria-hidden="true"></div>
+      </div>
+      <div class="sheet">
+        <h2>Flow metrics so far</h2>
+        <p class="sub">Speed changes the display only</p>
+        <dl class="figs" id="figs"></dl>
+        <h3 class="study-h">Measures specific to this study</h3>
+        <dl class="figs study" id="figs-study"></dl>
+        <p class="final" id="final" hidden></p>
       </div>
     </div>
-    <div class="sheet">
-      <h2>This run so far</h2>
-      <p class="sub">Speed changes the display only</p>
-      <dl class="figs" id="figs"></dl>
-      <p class="final" id="final" hidden></p>
+    <div class="dash-row r-2">
+      <div class="sheet"><h2>Cycle time scatterplot</h2><p class="sub">Each dot is a finished card: when it finished and how long it took from first stage to Done. Lines = 50 / 85 / 95 % so far.</p>
+        <svg class="viz" id="scatter" role="img" aria-label="Cycle time scatterplot"></svg><div class="viz-legend" id="scatter-legend" aria-hidden="true"></div></div>
+      <div class="sheet"><h2>WIP aging</h2><p class="sub">Cards in progress now, by column and age. Lines = cycle time 50 / 85 % of finished cards.</p>
+        <svg class="viz" id="aging" role="img" aria-label="Work in progress aging"></svg><div class="viz-legend" id="aging-legend" aria-hidden="true"></div></div>
+    </div>
+    <div class="dash-row r-3">
+      <div class="sheet"><h2>Throughput</h2><p class="sub" id="throughput-sub">Cards finished per bucket</p><svg class="viz" id="throughput" role="img" aria-label="Throughput run chart"></svg></div>
+      <div class="sheet"><h2>Lead time distribution</h2><p class="sub">Finished cards by lead time (backlog included)</p><svg class="viz" id="leadhist" role="img" aria-label="Lead time histogram"></svg></div>
+      <div class="sheet"><h2>WIP over time</h2><p class="sub">Cards inside the stages</p><svg class="viz" id="wipline" role="img" aria-label="Work in progress over time"></svg></div>
+    </div>
+    <div class="dash-row r-2">
+      <div class="sheet"><h2>Heatmap · time in column</h2><p class="sub">Card-hours so far, by column and card state</p>
+        <svg class="viz" id="heat-stage" role="img" aria-label="Heatmap of card-hours by column and state"></svg><div class="heat-key" id="heat-stage-key" aria-hidden="true"></div></div>
+      <div class="sheet"><h2>Heatmap · worker time</h2><p class="sub">Share of elapsed time per worker state</p>
+        <svg class="viz" id="heat-worker" role="img" aria-label="Heatmap of worker time by state"></svg><div class="heat-key" id="heat-worker-key" aria-hidden="true"></div></div>
+    </div>
+    <h2 class="dash-h">Specific to this study</h2>
+    <div class="dash-row r-3">
+      <div class="sheet"><h2>S_up · starvation</h2><p class="sub">Share of staffed time workers had nothing to pull</p><svg class="viz" id="supline" role="img" aria-label="Starvation share over time"></svg></div>
+      <div class="sheet"><h2>Handoff freeze</h2><p class="sub">Card-hours finished cards waited for a downstream slot, per column</p><svg class="viz" id="freezebars" role="img" aria-label="Handoff freeze per column"></svg></div>
+      <div class="sheet"><h2>D_CFD</h2><p class="sub">Unfinished item-hours, accumulating since t = 0</p><svg class="viz" id="dcfdline" role="img" aria-label="D_CFD over time"></svg></div>
     </div>
   </section>
   <p class="foot">Simulated under stated assumptions · not a judgement of the person.</p>

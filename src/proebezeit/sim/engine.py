@@ -35,6 +35,7 @@ from proebezeit.sim.crn import Draws
 
 INF = math.inf
 WORKER_STATES = ("busy", "swarming", "held", "wip_capped", "starved", "no_work_left")
+STAGE_STATES = ("queue", "active", "freeze", "blocked")
 
 
 class CardState(StrEnum):
@@ -86,6 +87,7 @@ class RunResult:
     frames: list[dict[str, Any]]
     used_draws: dict[tuple[int, int, int], float]
     worker_times: dict[str, dict[str, float]]
+    cards: list[dict[str, Any]] = field(default_factory=list)  # per-card record after the run
 
 
 class Engine:
@@ -133,6 +135,8 @@ class Engine:
         self.freeze_area = 0.0
         self.block_area = 0.0
         self.stage_busy = [0.0] * self.n
+        # card-hours per stage and card state (heatmap): queue, active, freeze, blocked
+        self.stage_state = [dict.fromkeys(STAGE_STATES, 0.0) for _ in range(self.n)]
         self.frames: list[dict[str, Any]] = []
         self.used: dict[tuple[int, int, int], float] = {}
 
@@ -182,13 +186,20 @@ class Engine:
         if dt > 0:
             self.wip_area += self._in_stages() * dt
             self.dcfd_area += (self.arrived - self.done) * dt
-            for cards in self.stage_cards:
+            for i, cards in enumerate(self.stage_cards):
+                acc = self.stage_state[i]
                 for k in cards:
                     st = self.cards[k].state
                     if st == CardState.DONE_WAIT:
                         self.freeze_area += dt
+                        acc["freeze"] += dt
                     elif st == CardState.BLOCKED:
                         self.block_area += dt
+                        acc["blocked"] += dt
+                    elif st == CardState.ACTIVE:
+                        acc["active"] += dt
+                    else:
+                        acc["queue"] += dt
             for w in self.workers:
                 state = self._classify(w)
                 w.times[state] += dt
@@ -378,6 +389,9 @@ class Engine:
                     "cv": c.touched_cv,
                     "stage_idx": c.loc if 0 <= c.loc < self.n else None,
                     "done_t": c.done_t,
+                    "age": round(t - c.entered, 3)
+                    if c.entered is not None and c.done_t is None
+                    else None,
                     "lead": None if c.done_t is None else round(c.done_t - c.arrival, 2),
                     "wait": round(t - c.wait_since, 2) if c.state == CardState.DONE_WAIT else None,
                 }
@@ -397,7 +411,16 @@ class Engine:
         staffed = len(self.workers) * t
         starved = sum(w.times["starved"] for w in self.workers)
         leads = [c.done_t - c.arrival for c in self.cards if c.done_t is not None]
+        cycles = [
+            c.done_t - c.entered
+            for c in self.cards
+            if c.done_t is not None and c.entered is not None
+        ]
         active_done = sum(c.active_h for c in self.cards if c.done_t is not None)
+
+        def q(vals: list[float], p: float) -> float | None:
+            return float(np.percentile(vals, p)) if vals else None
+
         self.frames.append(
             {
                 "t": round(t, 4),
@@ -423,6 +446,21 @@ class Engine:
                     "d_cfd": self.dcfd_area,
                     "rework": self.rework_count,
                     "block_h": self.block_area,
+                    "wip": self._in_stages(),
+                    "lead_p50": q(leads, 50),
+                    "lead_p85": q(leads, 85),
+                    "lead_p95": q(leads, 95),
+                    "cycle_p50": q(cycles, 50),
+                    "cycle_p85": q(cycles, 85),
+                    "cycle_p95": q(cycles, 95),
+                    "stage_state_h": {
+                        sid: {k: round(v, 3) for k, v in self.stage_state[i].items()}
+                        for i, sid in enumerate(self.ids)
+                    },
+                    "worker_state_h": {
+                        w.spec.worker_id: {k: round(v, 3) for k, v in w.times.items()}
+                        for w in self.workers
+                    },
                 },
             }
         )
@@ -468,6 +506,21 @@ class Engine:
             frames=self.frames,
             used_draws=self.used,
             worker_times={w.spec.worker_id: dict(w.times) for w in self.workers},
+            cards=[
+                {
+                    "id": c.idx + 1,
+                    "size": c.size,
+                    "entered": c.entered,
+                    "done_t": c.done_t,
+                    "lead": None if c.done_t is None else c.done_t - c.arrival,
+                    "cycle": None
+                    if c.done_t is None or c.entered is None
+                    else c.done_t - c.entered,
+                    "active_h": c.active_h,
+                    "cv": c.touched_cv,
+                }
+                for c in self.cards
+            ],
         )
 
     def _metrics(self, outcome: Outcome) -> RunMetrics:
