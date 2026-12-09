@@ -1,0 +1,63 @@
+% Proebezeit - thesis sources (only the implementation chapter is written here so far).
+% Build: latexmk -pdf main.tex   (or pdflatex main.tex twice)
+\documentclass[12pt,a4paper,oneside,parskip=half,bibliography=totoc]{scrreprt}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{codebg}{HTML}{FAF7F0}
+\definecolor{codecomment}{HTML}{5A5048}
+\definecolor{codekw}{HTML}{6B123C}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  commentstyle=\color{codecomment}\itshape,
+  keywordstyle=\color{codekw}\bfseries,
+  stringstyle=\color{codecomment},
+  frame=single, rulecolor=\color{black!15},
+  breaklines=true, breakatwhitespace=true,
+  columns=fullflexible, keepspaces=true,
+  numbers=left, numberstyle=\tiny\color{black!45}, xleftmargin=2em,
+  captionpos=b, showstringspaces=false, upquote=true
+}
+\lstdefinelanguage{JavaScript}{
+  keywords={const,let,for,of,if,else,return,continue,new,class,this,function,export,import,from},
+  comment=[l]{//}, morestring=[b]", morestring=[b]', morestring=[b]`
+}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{Proebezeit}
+\subtitle{Simulating a pull-based Kanban board with an experience-based worker}
+\author{Bachelor thesis -- draft}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\input{chapters/implementation}
+
+\begin{thebibliography}{9}
+\bibitem{little1961} J.\,D.\,C. Little. A proof for the queuing formula $L = \lambda W$.
+  \emph{Operations Research}, 9(3):383--387, 1961.
+\bibitem{anderson2010} D.\,J. Anderson. \emph{Kanban: Successful Evolutionary Change for Your
+  Technology Business}. Blue Hole Press, 2010.
+\bibitem{vacanti2015} D.\,S. Vacanti. \emph{Actionable Agile Metrics for Predictability}.
+  ActionableAgile Press, 2015.
+\bibitem{efron1993} B. Efron and R.\,J. Tibshirani. \emph{An Introduction to the Bootstrap}.
+  Chapman \& Hall, 1993.
+\bibitem{simpy} SimPy -- discrete event simulation for Python. \url{https://simpy.readthedocs.io}.
+\end{thebibliography}
+
+\end{document}

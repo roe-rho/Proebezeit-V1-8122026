@@ -1,0 +1,568 @@
+% Implementation chapter: simulation engine, metrics, board lab, and the main design decisions.
+% Numbers in examples come from the code (seed 20261111, 2-stage software baseline, 30 cards).
+
+\chapter{Implementation of the Simulation and the Board Lab}
+\label{ch:implementation}
+
+This chapter describes how I built the part of the prototype that simulates a Kanban board and
+shows the result in the browser. I go through the model first (what a card, a stage and a seat
+are), then the randomness, then every formula behind the numbers on the screen, and finally the
+design decisions where I compared options before choosing one. I also mention the bugs and dead
+ends I ran into, because several decisions only make sense once you know what went wrong first.
+
+Everything runs locally: a Python back end (simulation, experiments, a small Flask web server) and
+a plain HTML/JavaScript page, both bound to \code{127.0.0.1}. Nothing leaves the machine.
+
+% ---------------------------------------------------------------------------------------------
+\section{What the simulation models}
+\label{sec:model}
+
+A Kanban board here has a fixed first column \emph{Backlog}, between two and six \emph{stages}
+(for example Development and Testing/review) and a fixed last column \emph{Done}. A run starts
+with a batch of $N$ cards in the Backlog ($N$ is the number of cards, 30 by default). This is
+called a \emph{closed batch}: no new cards arrive later. I chose it because it makes runs finish
+on their own and makes two runs easy to compare card by card.
+
+The board follows the \emph{pull} principle \cite{anderson2010}: a card only moves into a stage
+when that stage has a free slot. Each stage $i$ has a WIP limit $K_i$ (WIP means ``work in
+progress''), the largest number of cards it may hold at the same time, no matter whether they wait,
+are being worked on or are finished and waiting to move on.
+
+Work is done by \emph{seats} (S1, S2, \ldots). A seat is one worker position with a \emph{home}
+stage. Two kinds exist:
+\begin{itemize}
+  \item \textbf{Synthetic seats} work only at home and at base speed.
+  \item \textbf{The CV seat} replaces one synthetic seat. Its speed per stage comes from the months
+    of experience in a (demo) CV profile, see Section~\ref{sec:speed}. It is the only seat that may
+    \emph{swarm}, i.e.\ help in a later stage when it has nothing to do at home.
+\end{itemize}
+
+A card in a stage is in one of four states: \emph{waiting} (queued), \emph{working} (a seat is on
+it), \emph{blocked} (waiting on something outside the board) or \emph{frozen}. The last one needs a
+short explanation, because it is one of the three measures of this thesis.
+
+\paragraph{Handoff freeze.} When a seat finishes a card but the next stage is full, the card
+cannot move. It stays where it is, keeps its WIP slot \emph{and} keeps the seat. I call the card's
+situation a \emph{handoff freeze} and the seat \emph{held}. In an earlier version of the interface
+the same thing was called ``held'', ``frozen'' and ``handoff freeze'' in three different places,
+which confused me when I looked at my own screenshots, so now there is exactly one word per concept:
+the card is in a \emph{freeze}, the seat is \emph{held}.
+
+\paragraph{Rework and blocking.} A stage may send a finished card back to the stage directly before
+it with a fixed chance (for example 20\,\% from Testing/review back to Development). In the
+education scenario cards can also be \emph{blocked} for a random time at the start of an attempt.
+
+% ---------------------------------------------------------------------------------------------
+\section{The event loop}
+\label{sec:engine}
+
+The engine is a discrete event simulation built on SimPy \cite{simpy}. Time jumps from one event to
+the next (a card finishes, a block ends). After every event the engine runs a \emph{dispatch} step
+that moves cards as far as the rules allow, and then (when recording for the browser) stores a
+\emph{frame}: a snapshot of every card, every seat and all metrics at that moment.
+
+The dispatch step works downstream first. That way a slot freed in Done is used by the last stage
+before an earlier stage tries to push into the last stage. Listing~\ref{lst:dispatch} shows the
+handoff part.
+
+\begin{lstlisting}[language=Python,caption={Handoffs in the dispatch step (\code{sim/engine.py}). Rework returns go back even if that exceeds the upstream WIP limit.},label={lst:dispatch}]
+# 1. handoffs, downstream first; rework returns have priority for a slot
+waiting = [
+    self.cards[k]
+    for cards in self.stage_cards
+    for k in cards
+    if self.cards[k].state == CardState.DONE_WAIT
+]
+for j in range(self.n, -1, -1):
+    cands = [c for c in waiting if c.next_loc == j]
+    if not cands:
+        continue
+    cands.sort(key=lambda c: (not c.returning, c.wait_since, c.idx))
+    free = len(cands) if j == self.n else self.wip[j] - len(self.stage_cards[j])
+    for c in cands:
+        # Rework returns are sent back, not pulled: they may exceed the upstream WIP
+        # limit (DECISION_LOG G15) - otherwise QA and Development wait on each other.
+        if c.returning or free > 0:
+            self._move(c, j)
+            free -= 1
+\end{lstlisting}
+
+\paragraph{The deadlock I did not see coming.} My first version treated a rework return like any
+other move: it needed a free slot upstream. On the default software board (two stages, WIP 3) this
+deadlocked in 51 of 100 seeds. Testing/review was full of cards that wanted to go \emph{back} to
+Development, and Development was full of finished cards that wanted to go \emph{forward} into
+Testing/review. Neither side could move. The fix (line 16 in Listing~\ref{lst:dispatch}) is that a
+return is \emph{sent} and not pulled, so it may put the upstream stage over its limit for a moment;
+that stage then pulls nothing new until it is below the limit again. After the change all 100 seeds
+finished, at WIP 3 and at WIP 5. The board shows the short overflow with an amber ``over'' pill so
+it is not hidden.
+
+\paragraph{Outcomes.} A run ends in one of four ways: \emph{drained} (all cards done),
+\emph{deadlocked} (no future event but cards are left), \emph{capped\_horizon} (the time limit of
+240 hours was reached) or \emph{capped\_events} (a safety limit on the number of events).
+
+% ---------------------------------------------------------------------------------------------
+\section{Randomness that can be repeated}
+\label{sec:crn}
+
+The thesis compares boards that differ in one thing only (for example: where the CV seat sits).
+For a fair comparison both runs should see the same ``luck''. I use \emph{common random numbers}:
+every random value is drawn \emph{before} the run starts and stored in arrays indexed by
+$[k, i, a]$, where $k$ is the card, $i$ the stage and $a$ the attempt (attempt 0 is the first time
+the card is worked on in that stage, attempt 1 the first rework, and so on). Card 5 in stage 2 on
+its first attempt therefore gets the same draw in every arm, no matter which seat picks it up or in
+which order things happen.
+
+Each kind of draw has its own random stream, seeded with the pair (seed, stream number) through
+NumPy's \code{SeedSequence}:
+
+\begin{lstlisting}[language=Python,caption={Pre-drawn random numbers (\code{sim/crn.py}, shortened).},label={lst:crn}]
+def _rng(seed: int, stream: int) -> np.random.Generator:
+    return np.random.default_rng(np.random.SeedSequence([seed, stream]))
+
+shape = (cards, stages, attempts)
+normal   = _rng(seed, STREAM_NORMAL).standard_normal(shape)
+expo     = _rng(seed, STREAM_EXP).standard_exponential(shape)
+rework_u = _rng(seed, STREAM_REWORK).random(shape)
+\end{lstlisting}
+
+Because the streams are separate, switching swarming on (which changes \emph{who} works on a card
+and \emph{when}) does not shift any of the numbers. The same seed together with the same board
+setup always gives exactly the same run; there is a test that runs the API twice and compares
+every frame.
+
+\subsection{Service time}
+\label{sec:service}
+
+The time a card needs in a stage starts from a base value $b_s$ that depends on the card size
+$s \in \{\mathrm{S},\mathrm{M},\mathrm{L}\}$ (software: 2, 4 and 8 hours). The industry decides the
+shape of the randomness:
+\begin{align}
+  x_{k,i,a} &= b_s \cdot \lambda_i \cdot e^{\sigma z_{k,i,a}}
+    &&\text{(software, log-normal)} \label{eq:lognormal}\\
+  x_{k,i,a} &= b_s \cdot \lambda_i \cdot e_{k,i,a}
+    &&\text{(education, exponential)}\\
+  x_{k,i,a} &= b_s \cdot \lambda_i
+    &&\text{(manufacturing, fixed)}
+\end{align}
+Here $\lambda_i$ is an optional stage multiplier (1 unless a scenario says otherwise),
+$\sigma = 0.6$ is the spread of the log-normal distribution, $z_{k,i,a}$ is the pre-drawn standard
+normal value and $e_{k,i,a}$ the pre-drawn exponential value with mean 1. With
+Equation~\eqref{eq:lognormal} the median time of a card is exactly $b_s$, and a few cards take much
+longer, which is what real software tickets tend to do.
+
+\subsection{Speed of a seat}
+\label{sec:speed}
+
+The real duration also depends on the seat that does the work:
+\begin{equation}
+  d_{k,i,a} = x_{k,i,a} \cdot \frac{f_{w,i}}{1000},
+\end{equation}
+where $f_{w,i}$ is the speed factor of seat $w$ in stage $i$, stored as an integer in
+\emph{milli-units} (850 means $\times 0.85$, i.e.\ the work takes 85\,\% of the base time).
+I store factors as integers on purpose: they go into hashes and JSON, and floating point numbers
+like 0.85 do not have an exact binary representation.
+
+Synthetic seats always have $f = 1000$. For the CV seat the factor comes from the months $m$ of
+experience for that stage type and a \emph{rule set}:
+
+\begin{center}
+\begin{tabular}{lcccc}
+  \toprule
+  months $m$ & 0--5 & 6--23 & 24--59 & $\geq 60$ \\
+  \midrule
+  \code{mild-v1}  & 1150 & 1000 & 900 & 850 \\
+  \code{steep-v1} & 1350 & 1100 & 800 & 700 \\
+  \code{off-v1}   & 1000 & 1000 & 1000 & 1000 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+A stage counts as \emph{eligible} for the CV seat when $m \geq 3$. Below that (or with no evidence
+at all) the seat gets a novice factor of 1250 under \code{mild-v1} and \code{steep-v1}. The CV seat
+may only swarm into later stages where it is eligible. The \code{off-v1} rule set is a null
+control: the CV seat behaves exactly like a synthetic one, so any difference it shows would point
+to a bug.
+
+In the board lab the seat inspector shows the \emph{effective output}
+\begin{equation}
+  o_{w,i} = \frac{1000}{f_{w,i}},
+\end{equation}
+so a factor of 850 appears as $1.2\times$ (faster than base) and a factor of 1250 as $0.8\times$.
+I found ``$1.2\times$ output'' easier to read than ``takes $0.85\times$ the time'', even though both
+say the same thing.
+
+\paragraph{Rework.} A card that finishes attempt $a$ in stage $i$ goes back to stage $i-1$ if
+\begin{equation}
+  u_{k,i,a} < p_i \quad\text{and}\quad a < a_{\max},
+\end{equation}
+where $u_{k,i,a}$ is a pre-drawn uniform number between 0 and 1, $p_i$ the rework chance of the
+stage and $a_{\max} = 3$ the largest number of returns per card and stage.
+
+% ---------------------------------------------------------------------------------------------
+\section{Metrics and their formulas}
+\label{sec:metrics}
+
+All metrics are computed inside the engine, in Python, and the browser only displays them
+(Section~\ref{sec:decision-metrics} explains why). Because nothing happens between two events, every
+quantity that changes over time is \emph{piecewise constant}: it stays the same until the next
+event. Integrals over time are therefore just sums of ``value $\times$ length of the interval''.
+In the formulas below, $T$ is the length of the run in hours (the time of the last event, called
+the \emph{makespan}), $t$ is any moment between 0 and $T$, and $\Delta t_j$ is the length of the
+$j$-th interval between two events.
+
+For one card $k$ I use three timestamps: $r_k$ when it arrived in the Backlog (0 for every card in
+a closed batch), $e_k$ when it entered the first stage and $c_k$ when it reached Done.
+
+\subsection{Classic Kanban metrics}
+
+\paragraph{Lead time and cycle time.}
+\begin{equation}
+  L_k = c_k - r_k \qquad\qquad C_k = c_k - e_k
+\end{equation}
+The lead time $L_k$ includes the time in the Backlog, the cycle time $C_k$ starts when work on the
+card actually begins \cite{vacanti2015}.
+
+\paragraph{Throughput.} With $n_{\mathrm{done}}(t)$ the number of finished cards at time $t$:
+\begin{equation}
+  \mathit{TH}(t) = \frac{n_{\mathrm{done}}(t)}{t} \qquad\text{(cards per hour)}.
+\end{equation}
+
+\paragraph{WIP and average WIP.} $W(t)$ is the number of cards inside the stages (not Backlog,
+not Done). The time-weighted average is
+\begin{equation}
+  \overline{W} = \frac{1}{T}\int_0^T W(t)\,dt = \frac{1}{T}\sum_j W_j\,\Delta t_j ,
+\end{equation}
+with $W_j$ the WIP during interval $j$.
+
+\paragraph{WIP age.} For a card that is still in progress at time $t$: $g_k(t) = t - e_k$. The
+\emph{WIP aging} chart plots $g_k$ per stage, together with the 50\,\% and 85\,\% lines of the
+cycle times of finished cards, so an old card stands out before it is late.
+
+\paragraph{Percentiles.} ``p85 lead time'' is the value that 85\,\% of the finished cards stay at
+or below. I use NumPy's default (linear interpolation). For $n$ sorted values
+$y_{(1)} \leq \dots \leq y_{(n)}$ and a share $q$ (for example $q = 0.85$):
+\begin{equation}
+  h = 1 + (n-1)\,q, \qquad
+  P_q = y_{(\lfloor h \rfloor)} + \bigl(h - \lfloor h \rfloor\bigr)\,\bigl(y_{(\lfloor h \rfloor + 1)} - y_{(\lfloor h \rfloor)}\bigr).
+\end{equation}
+The p85 cycle time is also what Kanban teams use as a \emph{service level expectation}: ``85\,\% of
+the cards are done within this many hours''.
+
+\paragraph{Flow efficiency.} With $A_k$ the hours somebody actually worked on card $k$:
+\begin{equation}
+  \mathit{FE} = \frac{\sum_k A_k}{\sum_k L_k},
+\end{equation}
+summed over finished cards. The rest of the lead time is waiting, freeze or blocked time.
+
+\paragraph{Time in column.} With $H_i$ the card-hours spent in stage $i$ (all four states
+together) and $R_i$ the number of cards that ever reached stage $i$:
+\begin{equation}
+  \bar\tau_i = \frac{H_i}{R_i}.
+\end{equation}
+During a run this includes cards that are still in the stage, so it grows a bit as they wait.
+
+\paragraph{Little's law.} For a system in a stable state, Little's law \cite{little1961} says
+\begin{equation}
+  \overline{W} = \mathit{TH} \cdot \overline{C},
+\end{equation}
+with $\overline{C}$ the mean cycle time. For a closed batch that drained completely this is even
+an exact identity: every card contributes its cycle time to the area under $W(t)$, so
+$\int_0^T W(t)\,dt = \sum_k C_k$. That makes it a good self-check of my bookkeeping, and the engine
+stores the relative gap
+\begin{equation}
+  \varepsilon_{\mathrm{LL}} = \frac{\bigl|\,\overline{W}\,T - \sum_k C_k\,\bigr|}{\sum_k C_k}.
+\end{equation}
+For the default software baseline (seed 20261111, 30 cards) the run takes $T = 131.7$\,h, the
+throughput is $0.228$ cards per hour, the mean cycle time is $22.12$\,h and the average WIP is
+$5.04$ cards; $0.228 \times 22.12$ gives the same $5.04$ and $\varepsilon_{\mathrm{LL}}$ is about
+$3 \cdot 10^{-16}$, which is just floating point rounding. If this number ever became visibly larger
+than zero, a card would have been counted in the wrong place.
+
+\subsection{The three measures of this study}
+
+\paragraph{S\textsubscript{up} (starved).} A seat is \emph{starved} when nothing waits at its home
+stage while work still exists further upstream. With $\tau^{\mathrm{starved}}_w$ the starved hours
+of seat $w$ and $\mathcal{W}$ the set of seats:
+\begin{equation}
+  S_{\mathrm{up}} = \frac{\sum_{w \in \mathcal{W}} \tau^{\mathrm{starved}}_w}{|\mathcal{W}| \cdot T}.
+\end{equation}
+In the baseline run above $S_{\mathrm{up}} = 6.5\,\%$.
+
+\paragraph{Handoff freeze.} With $n_{\mathrm{freeze}}(t)$ the number of frozen cards at time $t$:
+\begin{equation}
+  F = \int_0^T n_{\mathrm{freeze}}(t)\,dt \qquad \text{(card-hours)}.
+\end{equation}
+Baseline: $F = 60.6$ card-hours.
+
+\paragraph{D\textsubscript{CFD}.} The cumulative flow diagram (CFD) draws, over time, how many cards
+have arrived, $N_{\mathrm{arr}}(t)$, and how many are done, $N_{\mathrm{done}}(t)$. The area between
+the two lines is
+\begin{equation}
+  D_{\mathrm{CFD}} = \int_0^T \bigl(N_{\mathrm{arr}}(t) - N_{\mathrm{done}}(t)\bigr)\,dt
+  \qquad \text{(item-hours)}.
+\end{equation}
+For a drained run it equals $\sum_k L_k$ exactly, which gives a second self-check like the one for
+Little's law. Baseline: $D_{\mathrm{CFD}} = 2270.2$ item-hours, and the sum of all lead times is the
+same number.
+
+\subsection{Comparing two arms}
+\label{sec:bootstrap}
+
+An \emph{arm} is one board setup (for example ``CV seat in Development, swarming on''), run with
+$n$ seeds. For a measure $y$ the relative difference to the baseline arm is
+\begin{equation}
+  \Delta = \frac{\bar y^{\,\mathrm{arm}} - \bar y^{\,\mathrm{base}}}{\bar y^{\,\mathrm{base}}},
+\end{equation}
+where $\bar y$ is the mean over the runs. To see how sure this is, I use a paired percentile
+bootstrap \cite{efron1993}: 2000 times, draw $n$ run indices with replacement, use the
+\emph{same} indices for both arms (run $i$ of the arm and run $i$ of the baseline share a seed, so
+they belong together), and compute $\Delta$ again. The 2.5\,\% and 97.5\,\% quantiles of these 2000
+values form the 95\,\% interval $[\ell, u]$. The bootstrap itself uses a fixed seed (20261208), so
+the interval is reproducible too.
+
+The verdict compares the interval with a \emph{minimum meaningful difference} $\delta$ (5\,\% for
+most measures, 10\,\% for handoff freeze). For a measure where lower is better (such as
+D\textsubscript{CFD}):
+\begin{itemize}
+  \item \emph{negligible} if $-\delta < \ell$ and $u < \delta$ (the whole interval is too small to
+    matter),
+  \item \emph{better} if $u < -\delta$, \emph{worse} if $\ell > \delta$,
+  \item \emph{inconclusive} otherwise, and \emph{undefined} if $\bar y^{\,\mathrm{base}} = 0$.
+\end{itemize}
+For measures where higher is better (throughput) the signs flip.
+
+\begin{lstlisting}[language=Python,caption={Paired bootstrap of the relative difference (\code{experiments/aggregate.py}, core loop).},label={lst:boot}]
+rel = (float(arm.mean()) - mb) / mb
+rng = np.random.default_rng(seed)
+out = np.empty(n_boot)
+for start in range(0, n_boot, chunk):
+    k = min(chunk, n_boot - start)
+    idx = rng.integers(0, base.size, size=(k, base.size))  # same rows for both arms
+    b, a = base[idx].mean(axis=1), arm[idx].mean(axis=1)
+    out[start : start + k] = (a - b) / b
+lo, hi = np.nanquantile(out, [alpha / 2, 1 - alpha / 2])
+\end{lstlisting}
+
+One thing I learned the hard way: my first swarming test looked at a single seed, and on seed 5
+swarming made no difference at all to the result, so the test ``proved'' that swarming has no
+effect. Single runs are anecdotes. The test now aggregates over
+seeds 0--9, and the experiments never report a single run as a result.
+
+% ---------------------------------------------------------------------------------------------
+\section{The board lab}
+\label{sec:boardlab}
+
+The board lab is the visual part: a corkboard with the columns, cards and seats, a playback bar
+(play, pause, step, $1\times$/$5\times$/$20\times$, a slider over all events) and, below the board,
+the metrics. It is meant for explaining the model and for checking that the engine does what I
+think it does, not for producing the thesis results (those come from the experiment runner).
+
+\subsection{Data flow}
+
+When the user presses \emph{Apply \& re-run}, the browser sends the board setup as JSON to
+\code{POST /api/board/runs}. The server validates it with Pydantic (unknown fields are rejected),
+runs the engine with \code{record=True}, and sends back:
+\begin{itemize}
+  \item the \emph{frames} (one per event; Backlog and Done are cut down to their first four cards,
+    because the board never shows more),
+  \item a \emph{series}: the main metrics resampled on a regular grid of 160 points, which the
+    cumulative flow diagram uses so that its bands look smooth instead of stair-shaped,
+  \item one \emph{record per card} (lead time, cycle time, whether the CV seat touched it), used by
+    the scatterplot and the histograms,
+  \item the final metrics and a short \emph{topology hash} (Section~\ref{sec:decision-ids}).
+\end{itemize}
+For 200 cards this payload is about 0.5\,MB, which is fine for a local tool. Playback then happens
+entirely in the browser: it just shows frame $j$, and ``speed'' only changes how fast $j$ increases.
+
+\subsection{Security, even though it is local}
+
+The server only listens on \code{127.0.0.1}, rejects requests whose \code{Host} header is not
+local, and requires a random token that it sets as an \code{HttpOnly} cookie when the page is
+loaded. The Content Security Policy only allows scripts, styles and fonts from the page itself.
+This bit me once: the first version of the charts set colours through inline \code{style}
+attributes, and my own policy silently blocked all of them. Everything now goes through CSS classes
+or \code{element.style.setProperty} from script, which the policy allows. Text from the server is
+always inserted with \code{textContent}, never as HTML.
+
+\subsection{The metric drawers}
+
+Below the board the charts sit in three plain HTML \code{<details>} sections: \emph{Flow} (open by
+default: cumulative flow, the key figures and a table of classic Kanban metrics), \emph{Bottlenecks
+\& seats} (the three study measures and two heatmaps) and \emph{Distributions} (cycle time
+scatterplot, WIP aging, throughput, lead time histogram, WIP over time). Each summary line shows a
+few live numbers, so the important values are visible even when a section is closed.
+
+The charts are hand-written SVG, and each one measures its own width before drawing. That is a
+trap with \code{<details>}: inside a closed section an element has a measured width of 0 pixels,
+so a chart drawn there would come out as an empty box and stay empty after opening. To avoid this,
+a chart is only drawn when its section is open, and opening a section triggers a redraw:
+
+\begin{lstlisting}[language=JavaScript,caption={Charts are drawn only inside open sections (\code{frontend/js/dashboard.js}).},label={lst:folds}]
+const FOLDS = { flow: ["cfd"], bottle: ["stageHeat", "workerHeat", "supLine", "freezeBars", "dcfdLine"],
+  dist: ["scatter", "aging", "throughput", "leadHist", "wipLine"] };
+
+for (const [key, charts] of Object.entries(FOLDS)) {
+  if (!$(`fold-${key}`).open) continue;
+  for (const name of charts) this[name]();
+}
+\end{lstlisting}
+
+Which sections are open is remembered in the browser's \code{localStorage}, so changing the seed
+does not collapse everything again. Every chart has SVG and PNG buttons that export it with its
+title and legend, and the CSV export gives a readable summary (one row per measure, with unit and
+meaning), the event timeline, the board topology and the seat times.
+
+% ---------------------------------------------------------------------------------------------
+\section{Design decisions}
+\label{sec:decisions}
+
+For the decisions below I wrote down the options and the criteria before choosing. The full list
+with dates is in \code{docs/DECISION\_LOG.md}; here are the ones that shaped the code the most.
+
+\subsection{How a stage is identified}
+\label{sec:decision-ids}
+
+When stages became editable (rename, reorder, add, remove), I had to decide what the engine uses to
+tell stages apart. Until then the engine used the industry's stage ids such as
+\code{sw\_development}, which worked only because the board could contain each stage type once and
+nobody could rename anything. I compared three options:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm}XXX}
+  \toprule
+  & (a) display name & (b) industry stage id & (c) stable id + type + name \\
+  \midrule
+  Rename changes the run? & no draws change, but every per-stage table, CSV column and hash changes
+    & renaming not possible & no: name is only a label \\
+  Two stages of one type & names must be unique & impossible & possible (blocked for now, see below) \\
+  CSV across runs & columns differ after a rename & stable & stable (\code{st\_1}, \code{st\_2}, \ldots) \\
+  Extra work & none & none & keep three fields apart everywhere \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+Option (a) is tempting because the name is what you see. The random draws would not even change,
+because they are indexed by the stage \emph{position}. But every table that is keyed by stage
+(WIP per stage, card-hours per stage, utilisation, the timeline CSV columns) would get new keys
+after a rename. Two runs that are really the same would then look different to every script that
+compares them, and the topology hash would change for a purely cosmetic edit. That is exactly the
+kind of quiet inconsistency that is hard to find later.
+
+I chose (c). Every stage has a stable id (\code{st\_1} \ldots \code{st\_6}) that keys every engine
+table, a \emph{type} (the industry stage, which decides the pen colour and the CV seat's experience
+for that stage) and a \emph{name} that is display only. Renaming a stage on the board sends only
+the new label to the server (for the CSV); the run is not repeated. A test runs the same board
+twice with different names and checks that all frames and all final metrics are identical and the
+topology hash is the same, and that changing a WIP limit does change the hash.
+
+The topology hash itself is the first 8 hex digits of a SHA-256 over a canonical JSON of everything
+that changes the simulation except the seed (Listing~\ref{lst:hash}). It appears next to the seed
+in the header, so a screenshot always says which board it came from.
+
+\begin{lstlisting}[language=Python,caption={Topology hash: names and ids are left out on purpose (\code{app/api.py}).},label={lst:hash}]
+data = {
+    "industry": req.industry_id, "cards": req.cards, "cv_pos": cv_pos,
+    "rule_set": req.rule_set if req.cv_stage else None, "swarming": req.swarming,
+    "block_holds_worker": req.block_holds_worker,
+    "stages": [[s.kind, s.wip_limit, s.seats, s.rework_pct,
+                s.demo_months if req.cv_stage else 0] for s in req.stages],
+}
+canon = json.dumps(data, sort_keys=True, separators=(",", ":"))
+return hashlib.sha256(canon.encode()).hexdigest()[:8]
+\end{lstlisting}
+
+For now each stage type may appear only once on a board. Two ``Development'' stages would need two
+different experience values for the same type in the CV profile, and I did not want to invent a
+rule for that without a reason from the research question.
+
+\subsection{Where the metrics are computed}
+\label{sec:decision-metrics}
+
+The browser already has all frames, so it could compute throughput, percentiles and so on itself.
+I compared:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm}XX}
+  \toprule
+  & in the browser (JavaScript) & in the engine (Python) \\
+  \midrule
+  One source of truth & no: two implementations of every formula & yes: the screen, the CSV and the
+    thesis tables use the same code \\
+  Testing & would need a second test setup & covered by the existing pytest suite \\
+  Payload size & smaller & larger (about 0.5\,MB for 200 cards) \\
+  Interactivity & recompute anything on the fly & only what the server sent \\
+  \bottomrule
+\end{tabularx}
+\end{center}
+
+I chose the engine. The deciding argument was the first row: if a percentile on the screen and the
+same percentile in the thesis came from two different pieces of code, a small difference (for
+example a different percentile method) would be very hard to explain in a defence. The browser
+only does display work: it picks the values up to the current moment and puts finished cards into
+histogram bins. The larger payload does not matter for a tool that runs on the same machine.
+
+\subsection{How rework is defined}
+
+Originally rework was a property of the whole scenario: ``from \code{sw\_testing\_review} back to
+\code{sw\_development} with 20\,\%''. That broke as soon as stages became editable: on a board
+where the testing stage is renamed, moved or missing, the rule either points to nothing or to the
+wrong place. The two options were to keep the scenario rule and translate it to the edited board,
+or to give each stage its own chance of sending work back to the stage directly before it.
+
+I chose the per-stage chance for the board lab, because it is easy to explain on screen (one number
+per row in the stage editor) and still works when stages are reordered. The experiment runner keeps
+the scenario rule, because its boards are fixed. To make sure both paths behave the same, a test
+builds the default software board through the new editor and through the old preset and checks
+that the final metrics are identical for several seeds. They are, because both use the same
+pre-drawn number $u_{k,i,a}$ and the same chance.
+
+\subsection{Layout of the metrics and the glossary}
+
+The first dashboard was one long page of charts below the board. It had every number, but it was
+hard to find the one you needed, and screenshots for the thesis became very tall. I compared a
+tabbed view with the three \code{<details>} sections. Tabs hide the summary numbers of the other
+tabs, while closed \code{<details>} sections still show them in their summary line, and they work
+without any extra script. So I used \code{<details>}.
+
+For the glossary I first thought about a permanent sidebar. But the board already needs the full
+width at five or six stages, and a sidebar would take about a quarter of it all the time. The
+glossary is now a button in the header (shortcut \code{?}) that opens a searchable side panel on
+top of the page, the same place where most web applications put their help. Short explanations
+also appear as tooltips on the metric names.
+
+% ---------------------------------------------------------------------------------------------
+\section{Testing}
+\label{sec:testing}
+
+The project has 91 automated tests (pytest), plus linting (ruff), static type checking (mypy in
+strict mode) and an import check that keeps the simulation from importing the CV-reading code (the
+privacy wall). The tests I rely on most:
+\begin{itemize}
+  \item \textbf{Pilot A}: a tiny board (2 stages, 1 seat each, 3 cards, fixed times) whose complete
+    timeline I calculated by hand. If the engine changes anything about ordering, this fails first.
+  \item \textbf{Determinism}: the same request twice gives identical frames.
+  \item \textbf{Rename}: different names, same frames, same hash (Section~\ref{sec:decision-ids}).
+  \item \textbf{Editor equals preset}: the per-stage rework path gives the same results as the
+    scenario rule.
+  \item \textbf{Self-checks}: Little's law gap and $D_{\mathrm{CFD}} = \sum_k L_k$ for drained runs,
+    and the seat state hours of every seat add up to the makespan.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------
+\section{Limitations of the implementation}
+
+A few things the board lab does \emph{not} show, because the engine does not model them, and I
+preferred leaving them out to drawing something that looks right but is not computed:
+\begin{itemize}
+  \item One card is worked on by one seat at a time. There are no ``helpers'' on a card; swarming
+    means the CV seat takes its \emph{own} card in a later stage.
+  \item A seat never leaves a card in the middle of the work to go swarming, and it does not swarm
+    while it is held.
+  \item Speed does not change during a run (no learning curve or ramp-up); it depends only on the
+    months in the CV profile.
+  \item Because the batch is closed, the CFD always starts with a full Backlog band that shrinks.
+    On a real board, with new cards arriving all the time, the picture looks different.
+\end{itemize}
+These are deliberate simplifications so that differences between arms can be traced back to the
+placement of the CV seat and nothing else.
