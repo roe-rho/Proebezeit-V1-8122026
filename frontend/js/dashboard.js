@@ -80,7 +80,25 @@ export class Dashboard {
     this.maxAge = Math.max(maxAge, this.maxCycle);
   }
 
+  // before the first run: empty charts and a short note instead of zeros
+  idle() {
+    const note = "Not started";
+    for (const id of ["sum-flow", "sum-bottle", "sum-dist"]) $(id).textContent = note;
+    const msg = (id) => $(id).replaceChildren(h("p", { class: "idle-msg", text: "Numbers appear once the simulation runs." }));
+    msg("figs");
+    msg("figs-study");
+    for (const svg of document.querySelectorAll("svg.viz")) {
+      svg.replaceChildren();
+      svg.removeAttribute("viewBox");
+      svg.setAttribute("height", "0");
+    }
+    for (const id of ["cfd-legend", "scatter-legend", "aging-legend", "heat-stage-key", "heat-worker-key"]) $(id).replaceChildren();
+    for (const id of ["kanban", "timecol"]) $(id).tBodies[0].replaceChildren(h("tr", {}, h("td", { colspan: "4", class: "idle-msg", text: "Numbers appear once the simulation runs." })));
+    for (const b of document.querySelectorAll(".viz-tools button")) b.disabled = true;
+  }
+
   render(i) {
+    for (const b of document.querySelectorAll(".viz-tools button")) b.disabled = false;
     const run = this.run;
     if (!run) return;
     const f = run.frames[i];

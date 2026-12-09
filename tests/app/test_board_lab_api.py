@@ -255,3 +255,26 @@ def test_launcher_opens_existing_server(monkeypatch: pytest.MonkeyPatch) -> None
     assert opened == ["http://127.0.0.1:5999/"]
     entry.main(["--port", "5999", "--no-browser"])
     assert len(opened) == 1
+
+
+def test_custom_stage(client: FlaskClient) -> None:
+    custom = {"stage_id": "st_3", "kind": "custom_1", "name": "Security review", "pen": "qa",
+              "wip_limit": 2, "seats": 1, "rework_pct": 10, "demo_months": 99}  # fmt: skip
+    body = {**BODY, "stages": [*BODY["stages"], custom]}
+    j = client.post("/api/board/runs", json=body, base_url=BASE).get_json()
+    assert j["final"]["outcome"] == "drained"
+    col = j["columns"][2]
+    assert col["pen"] == "qa" and col["label"] == "Security review"
+    # no stage type -> the CV seat works there at novice speed and never swarms into it
+    assert j["cv"]["factors_milli"]["st_3"] == 1250 and "st_3" not in j["cv"]["swarm_to"]
+    renamed = {**custom, "kind": "custom_7", "name": "Other", "pen": "ops", "demo_months": 0}
+    k = client.post("/api/board/runs", json={**body, "stages": [*BODY["stages"], renamed]},
+                    base_url=BASE).get_json()  # fmt: skip
+    assert k["topology"] == j["topology"] and k["final"] == j["final"]
+    for bad in ({**custom, "pen": None}, {**custom, "pen": "plum"},
+                {**BODY["stages"][1], "pen": "qa"}):  # fmt: skip
+        stages = (
+            [BODY["stages"][0], bad] if bad.get("kind") != "custom_1" else [*BODY["stages"], bad]
+        )
+        r = client.post("/api/board/runs", json={**BODY, "stages": stages}, base_url=BASE)
+        assert r.status_code == 400

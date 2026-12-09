@@ -8,6 +8,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 STAGE_ID = r"^st_[1-9][0-9]?$"
+CUSTOM_KIND = r"^custom_[1-9][0-9]?$"
+Pen = Literal["dev", "qa", "ops", "design", "edu", "mfg"]
 
 
 class Strict(BaseModel):
@@ -27,14 +29,27 @@ class StageRequest(Strict):
     only, so renaming never changes a seeded run (DECISION_LOG B16)."""
 
     stage_id: str = Field(pattern=STAGE_ID)
-    kind: str = Field(pattern=r"^[a-z0-9_]{1,40}$")
+    kind: str = Field(pattern=r"^[a-z0-9_]{1,40}$")  # industry stage id, or custom_N
     name: str = Field(min_length=1, max_length=40)
+    pen: Pen | None = None  # colour of a custom stage (industry stages bring their own)
     wip_limit: int = Field(ge=1, le=6)
     seats: int = Field(ge=1, le=4)
     rework_pct: int = Field(default=0, ge=0, le=50)
     demo_months: int = Field(default=0, ge=0, le=600)
 
     _name = field_validator("name")(_clean_name)
+
+    @property
+    def is_custom(self) -> bool:
+        return re.match(CUSTOM_KIND, self.kind) is not None
+
+    @model_validator(mode="after")
+    def _custom(self) -> StageRequest:
+        if self.is_custom and self.pen is None:
+            raise ValueError("a custom stage needs a colour (pen)")
+        if not self.is_custom and self.pen is not None:
+            raise ValueError("only custom stages take a colour")
+        return self
 
 
 class BoardRunRequest(Strict):

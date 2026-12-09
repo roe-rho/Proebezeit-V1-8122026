@@ -23,8 +23,18 @@ function industry() {
   return state.presets.industries.find((x) => x.id === $("f-industry").value);
 }
 
+// Pen colours a custom stage can take (DESIGN.md marker pens, named by role category).
+const PENS = [["dev", "Blue · development"], ["qa", "Green · quality"], ["ops", "Orange · operations"],
+  ["design", "Pink · design"], ["edu", "Yellow · education"], ["mfg", "Teal · manufacturing"]];
+const isCustom = (k) => /^custom_\d+$/.test(k);
+
 function kind(id) {
   return industry().stages.find((st) => st.id === id);
+}
+
+// stage type of an editor row; custom stages have none (own name and colour, no CV experience)
+function typeOf(st) {
+  return isCustom(st.kind) ? { id: st.kind, label: "Custom", pen: st.pen, rework_pct: 0, custom: true } : kind(st.kind);
 }
 
 function loadPreset(bp) {
@@ -51,10 +61,10 @@ function iconBtn(id, label, onClick, disabled) {
 function renderEditor() {
   const L = state.presets.limits, E = state.edit.stages, hasCv = $("f-cv").value !== "";
   const rows = E.map((st, i) => {
-    const k = kind(st.kind);
+    const k = typeOf(st);
     const name = h("input", { type: "text", value: st.name, maxlength: 40, required: true, class: "name",
       "aria-label": `Name of stage ${i + 1}` });
-    name.addEventListener("input", () => { st.name = name.value; fillCvSelect(); });
+    name.addEventListener("input", () => { st.name = name.value; fillCvSelect(); idleBoard(); });
     name.addEventListener("change", () => { if (name.value.trim()) renameStage(st.stage_id, name.value, false); });
     return h("tr", { data: { stage: st.stage_id } },
       h("td", { class: "pos num", text: String(i + 1) }),
@@ -65,7 +75,9 @@ function renderEditor() {
       h("td", { class: "pctcell" }, i === 0
         ? h("span", { class: "muted", title: "The first stage has no stage before it", text: "–" })
         : [numberInput(st.rework_pct, L.rework_pct, `${st.name} rework chance back to the stage before, percent`, (v) => (st.rework_pct = v)), h("span", { class: "unit", text: "%" })]),
-      h("td", {}, numberInput(st.months, L.months, `${st.name} demo CV months`, (v) => (st.months = v), !hasCv)),
+      h("td", {}, k.custom
+        ? h("span", { class: "muted", title: "Custom stages have no stage type, so the CV profile has no experience for them: the CV seat works at novice speed there and never swarms into them.", text: "n/a" })
+        : numberInput(st.months, L.months, `${st.name} demo CV months`, (v) => (st.months = v), !hasCv)),
       h("td", { class: "row-tools" },
         iconBtn("i-up", `Move ${st.name} earlier`, () => moveStage(i, -1), i === 0),
         iconBtn("i-dn", `Move ${st.name} later`, () => moveStage(i, 1), i === E.length - 1),
@@ -79,19 +91,62 @@ function renderEditor() {
     class: `chip pen-${k.pen}`, type: "button", disabled: full,
     title: full ? `At most ${L.stages[1]} stages` : `Adds ${k.label}: WIP ${state.presets.defaults.wip}, rework ${k.rework_pct} %`,
     on: { click: () => addStage(k) },
-  }, icon("i-plus"), k.label)));
+  }, icon("i-plus"), k.label)), customAdder(full));
   $("preset-chips").replaceChildren(...industry().board_presets.map((bp) => h("button", {
     class: "chip preset", type: "button", title: bp.note, on: { click: () => loadPreset(bp) },
   }, h("b", { text: bp.label }), h("small", { text: bp.note }))));
   fillCvSelect();
   refreshChecks();
+  idleBoard();
 }
 
-function addStage(k) {
+// Until the simulation starts the board shows only its columns: no cards, no seats, no metrics.
+function idleBoard() {
+  if (state.run) return;
+  board.skeleton(state.edit.stages.map((st) => ({ id: st.stage_id, label: st.name || typeOf(st).label,
+    pen: typeOf(st).pen, wip_limit: st.wip })),
+  "Not started yet. Press ▶ Play or “Apply & re-run” to start the simulation; cards appear once it runs.");
+}
+
+function addStage(k, name = k.label, pen = undefined) {
   const E = state.edit.stages;
-  E.push({ stage_id: `st_${state.edit.next++}`, kind: k.id, name: k.label, wip: state.presets.defaults.wip,
+  E.push({ stage_id: `st_${state.edit.next++}`, kind: k.id, name, pen, wip: state.presets.defaults.wip,
     seats: state.presets.defaults.workers, rework_pct: E.length ? k.rework_pct : 0, months: 0 });
   renderEditor();
+}
+
+// "+ Custom stage": a chip that opens a small inline form (name + colour). Enter adds, Esc cancels.
+function customAdder(full) {
+  const chip = h("button", { class: "chip custom", type: "button", disabled: full,
+    title: full ? `At most ${state.presets.limits.stages[1]} stages` : "Add a stage with your own name and colour" },
+    icon("i-plus"), "Custom stage");
+  chip.addEventListener("click", () => {
+    const name = h("input", { type: "text", maxlength: 40, placeholder: "Stage name", "aria-label": "Name of the custom stage", required: true });
+    const pen = h("select", { "aria-label": "Colour of the custom stage" },
+      ...PENS.map(([v, label]) => h("option", { value: v, text: label })));
+    const add = h("button", { class: "btn primary small", type: "button", text: "Add" });
+    const cancel = h("button", { class: "btn small", type: "button", text: "Cancel" });
+    const form = h("span", { class: "custom-form", role: "group", "aria-label": "New custom stage" }, name, pen, add, cancel);
+    const done = (ok) => {
+      const v = name.value.replace(/\s+/g, " ").trim();
+      if (ok && !v) { name.focus(); name.setAttribute("aria-invalid", "true"); return; }
+      if (ok) {
+        const used = new Set(state.edit.stages.map((st) => st.kind));
+        let n = 1;
+        while (used.has(`custom_${n}`)) n++;
+        addStage({ id: `custom_${n}`, rework_pct: 0 }, v, pen.value);
+      } else renderEditor();
+    };
+    add.addEventListener("click", () => done(true));
+    cancel.addEventListener("click", () => done(false));
+    form.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); done(true); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); }
+    });
+    chip.replaceWith(form);
+    name.focus();
+  });
+  return chip;
 }
 
 function moveStage(i, d) {
@@ -106,7 +161,7 @@ function fillCvSelect() {
   const prev = sel.value;
   const E = state.edit.stages;
   sel.replaceChildren(h("option", { value: "", text: "None (synthetic seats only)" }),
-    ...E.map((st) => h("option", { value: st.stage_id, text: st.name || kind(st.kind).label })));
+    ...E.map((st) => h("option", { value: st.stage_id, text: st.name || typeOf(st).label })));
   sel.value = E.some((st) => st.stage_id === prev) ? prev : "";
   syncCvControls();
 }
@@ -117,13 +172,15 @@ function syncCvControls() {
   $("f-swarm").disabled = !hasCv;
   $("swarm-wrap").setAttribute("aria-disabled", String(!hasCv));
   if (!hasCv) $("f-swarm").checked = false;
-  for (const tr of $("stage-rows").querySelectorAll("tr")) tr.cells[6].querySelector("input").disabled = !hasCv;
+  // custom stages show "n/a" instead of a months input
+  for (const inp of $("stage-rows").querySelectorAll("tr td:nth-child(7) input")) inp.disabled = !hasCv;
   refreshChecks();
 }
 
 // Inline warnings (no dialogs) and the "not applied yet" marker.
 function refreshChecks() {
   if (!state.edit) return;
+  if (!state.run) setTimeout(idleBoard, 0); // WIP limits shown on the empty board
   const E = state.edit.stages;
   const warn = [];
   for (const st of E) if (st.wip < st.seats) warn.push(`${st.name}: WIP ${st.wip} < ${st.seats} seats. Some seats will idle even without a downstream jam.`);
@@ -176,7 +233,7 @@ function readRequest() {
     errors: [...new Set(errors)],
     body: { industry_id: $("f-industry").value, cards, seed, cv_stage: cv, rule_set: $("f-rule").value,
       swarming: cv !== null && $("f-swarm").checked,
-      stages: E.map((st, i) => ({ stage_id: st.stage_id, kind: st.kind, name: st.name.trim() || kind(st.kind).label,
+      stages: E.map((st, i) => ({ stage_id: st.stage_id, kind: st.kind, name: st.name.trim() || typeOf(st).label, pen: isCustom(st.kind) ? st.pen : undefined,
         wip_limit: st.wip, seats: st.seats, rework_pct: i === 0 ? 0 : st.rework_pct, demo_months: cv ? st.months : 0 })) },
   };
 }
@@ -198,6 +255,7 @@ async function submit(ev) {
     run.size_hours = industry().size_hours;
     state.applied = applyKey(body);
     loadRun(run);
+    play(); // the simulation starts right away; the board fills as it plays
   } catch (e) {
     $("form-error").textContent = e.message;
   } finally {
@@ -376,7 +434,7 @@ function renderFinal(atEnd) {
 }
 
 function play() {
-  if (!state.run) return;
+  if (!state.run) { $("setup-form").requestSubmit(); return; } // first Play = start the simulation
   if (state.i >= state.run.frames.length - 1) show(0, false);
   state.playing = true;
   state.clock = state.run.frames[state.i].t;
@@ -514,7 +572,7 @@ function fillExport(run) {
 
 // ------------------------------------------------------------------ wiring
 async function init() {
-  board.empty("Loading the board…");
+  board.empty("Loading…");
   try {
     state.presets = await api("/api/board/presets");
   } catch (e) {
@@ -532,7 +590,9 @@ async function init() {
   let resizeT;
   new ResizeObserver(() => { clearTimeout(resizeT); resizeT = setTimeout(() => state.run && dash.render(state.i), 120); }).observe(document.querySelector(".dash"));
   initFolds();
-  setTimeout(() => $("setup-form").requestSubmit(), 0);
+  dash.idle();
+  $("pb-play").disabled = false;
+  $("status").textContent = "not started";
 
   $("f-industry").addEventListener("change", () => { $("f-cv").value = ""; loadPreset(industry().board_presets[0]); });
   $("f-cv").addEventListener("change", syncCvControls);
@@ -567,7 +627,8 @@ async function init() {
     }
     if (e.key === "?" && !e.target.closest("input, select, textarea")) { e.preventDefault(); openGlossary(); return; }
     const typing = e.target.closest("input, select, textarea, summary, a, button");
-    if (typing || !state.run || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (typing || !state.presets || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!state.run && e.key !== " " && e.key !== "k") return;
     if (e.key === " " || e.key === "k") { e.preventDefault(); state.playing ? pause() : play(); }
     else if (e.key === "ArrowRight") { e.preventDefault(); step(); }
   });

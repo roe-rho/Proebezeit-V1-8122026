@@ -167,19 +167,29 @@ Synthetic seats always have $f = 1000$. For the CV seat the factor comes from th
 experience for that stage type and a \emph{rule set}:
 
 \begin{center}
-\begin{tabular}{lcccc}
+\begin{tabular}{lccccc}
   \toprule
-  months $m$ & 0--5 & 6--23 & 24--59 & $\geq 60$ \\
+  months $m$ & 0--2 (novice) & 3--5 & 6--23 & 24--59 & $\geq 60$ \\
   \midrule
-  \code{mild-v1}  & 1150 & 1000 & 900 & 850 \\
-  \code{steep-v1} & 1350 & 1100 & 800 & 700 \\
-  \code{off-v1}   & 1000 & 1000 & 1000 & 1000 \\
+  \code{mild-v1}  & 1250 & 1150 & 1000 & 900 & 850 \\
+  \code{steep-v1} & 1250 & 1350 & 1100 & 800 & 700 \\
+  \code{off-v1}   & 1000 & 1000 & 1000 & 1000 & 1000 \\
   \bottomrule
 \end{tabular}
 \end{center}
 
-A stage counts as \emph{eligible} for the CV seat when $m \geq 3$. Below that (or with no evidence
-at all) the seat gets a novice factor of 1250 under \code{mild-v1} and \code{steep-v1}. The CV seat
+A stage counts as \emph{eligible} for the CV seat when $m \geq 3$. Below that (0--2 months, or no
+evidence at all) the seat gets the fixed novice factor instead of a band value: 1250 under
+\code{mild-v1} and \code{steep-v1}, 1000 under \code{off-v1}. In the data file the first band
+starts at 0 months, but its part below 3 months is never used, so the table shows the novice
+values in a column of their own.
+
+When I checked these numbers again I noticed a side effect of two locked values: under
+\code{steep-v1} a novice (1250, i.e.\ $0.8\times$ output) is a little \emph{faster} than someone with
+3--5 months (1350, $0.74\times$). The novice factor was fixed once for both rule sets, while the
+steep bands were made about twice as far from 1000 as the mild ones. I kept both values because
+they are locked assumptions of the study, but \code{steep-v1} results for seats with 3--5 months
+have to be read with this in mind. The CV seat
 may only swarm into later stages where it is eligible. The \code{off-v1} rule set is a null
 control: the CV seat behaves exactly like a synthetic one, so any difference it shows would point
 to a bug.
@@ -319,7 +329,8 @@ bootstrap \cite{efron1993}: 2000 times, draw $n$ run indices with replacement, u
 \emph{same} indices for both arms (run $i$ of the arm and run $i$ of the baseline share a seed, so
 they belong together), and compute $\Delta$ again. The 2.5\,\% and 97.5\,\% quantiles of these 2000
 values form the 95\,\% interval $[\ell, u]$. The bootstrap itself uses a fixed seed (20261208), so
-the interval is reproducible too.
+the interval is reproducible too. Only seeds where \emph{both} arms drained are paired; a run that
+hit the time or event cap is counted separately and does not enter the interval.
 
 The verdict compares the interval with a \emph{minimum meaningful difference} $\delta$ (5\,\% for
 most measures, 10\,\% for handoff freeze). For a measure where lower is better (such as
@@ -366,13 +377,13 @@ runs the engine with \code{record=True}, and sends back:
 \begin{itemize}
   \item the \emph{frames} (one per event; Backlog and Done are cut down to their first four cards,
     because the board never shows more),
-  \item a \emph{series}: the main metrics resampled on a regular grid of 160 points, which the
+  \item a \emph{series}: the main metrics resampled on a regular grid of 161 points (160 equal steps), which the
     cumulative flow diagram uses so that its bands look smooth instead of stair-shaped,
   \item one \emph{record per card} (lead time, cycle time, whether the CV seat touched it), used by
     the scatterplot and the histograms,
   \item the final metrics and a short \emph{topology hash} (Section~\ref{sec:decision-ids}).
 \end{itemize}
-For 200 cards this payload is about 0.5\,MB, which is fine for a local tool. Playback then happens
+For 200 cards this payload is about 0.7\,MB, which is fine for a local tool. Playback then happens
 entirely in the browser: it just shows frame $j$, and ``speed'' only changes how fast $j$ increases.
 
 \subsection{Security, even though it is local}
@@ -465,8 +476,9 @@ data = {
     "industry": req.industry_id, "cards": req.cards, "cv_pos": cv_pos,
     "rule_set": req.rule_set if req.cv_stage else None, "swarming": req.swarming,
     "block_holds_worker": req.block_holds_worker,
-    "stages": [[s.kind, s.wip_limit, s.seats, s.rework_pct,
-                s.demo_months if req.cv_stage else 0] for s in req.stages],
+    "stages": [["custom" if s.is_custom else s.kind, s.wip_limit, s.seats, s.rework_pct,
+                s.demo_months if req.cv_stage and not s.is_custom else 0]
+               for s in req.stages],
 }
 canon = json.dumps(data, sort_keys=True, separators=(",", ":"))
 return hashlib.sha256(canon.encode()).hexdigest()[:8]
@@ -475,6 +487,14 @@ return hashlib.sha256(canon.encode()).hexdigest()[:8]
 For now each stage type may appear only once on a board. Two ``Development'' stages would need two
 different experience values for the same type in the CV profile, and I did not want to invent a
 rule for that without a reason from the research question.
+
+Later I added \emph{custom stages}: a stage with its own name and colour that is not one of the
+industry's stage types. The question was what the CV seat should do there. I could have let the
+user type in months of experience for it, but then the profile would contain experience that no CV
+ever mentioned. So a custom stage has no type at all: the CV seat counts as having no evidence for
+it (novice factor, never a swarming target), exactly like an industry stage the CV does not mention.
+In the hash every custom stage is written as just \code{"custom"}, so its name and colour do not
+change the topology either.
 
 \subsection{Where the metrics are computed}
 \label{sec:decision-metrics}
@@ -490,7 +510,7 @@ I compared:
   One source of truth & no: two implementations of every formula & yes: the screen, the CSV and the
     thesis tables use the same code \\
   Testing & would need a second test setup & covered by the existing pytest suite \\
-  Payload size & smaller & larger (about 0.5\,MB for 200 cards) \\
+  Payload size & smaller & larger (about 0.7\,MB for 200 cards) \\
   Interactivity & recompute anything on the fly & only what the server sent \\
   \bottomrule
 \end{tabularx}
@@ -535,7 +555,7 @@ also appear as tooltips on the metric names.
 \section{Testing}
 \label{sec:testing}
 
-The project has 91 automated tests (pytest), plus linting (ruff), static type checking (mypy in
+The project has 92 automated tests (pytest), plus linting (ruff), static type checking (mypy in
 strict mode) and an import check that keeps the simulation from importing the CV-reading code (the
 privacy wall). The tests I rely on most:
 \begin{itemize}

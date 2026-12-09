@@ -35,8 +35,9 @@ Interpreter" and pick `.venv`.
 
 Either way the server starts on http://127.0.0.1:5173 and the browser opens by itself
 (`--no-browser` to skip; if the port is taken, it only opens the browser). In **Board setup** pick a
-preset or build the stages (2–6) with WIP limit, seats and rework chance, optionally place a demo CV
-worker, then **Apply & re-run**. Click a stage name on the board to rename it (the run stays the same)
+preset or build the stages (2–6) with WIP limit, seats and rework chance (**+ Custom stage** adds one
+with your own name and colour), optionally place a demo CV worker. The board stays empty until you
+press ▶ **Play** or **Apply & re-run**. Click a stage name on the board to rename it (the run stays the same)
 and a seat (S1, S2, …) to inspect it. The run plays back on the corkboard (play / pause / step /
 1× 5× 20× / scrub); the metric drawers below the board (Flow, Bottlenecks & seats, Distributions) hold
 the charts, the classic Kanban metrics and the three study measures. **Glossary** (or `?`) explains every

@@ -340,3 +340,17 @@ table.kanban td.note{color:var(--ink-muted);font-size:12px}
 #gl-list dd{margin:2px 0 0;color:var(--ink-muted);font-size:13px;line-height:1.45}
 .strip h2{flex:1 1 auto;min-width:0}
 .strip h2 .rename{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.custom{border-style:dashed}
+.custom-form{display:inline-flex;align-items:center;gap:6px;padding:3px;border:1px solid var(--ink-muted);border-radius:4px;background:#fff}
+.custom-form input,.custom-form select{height:28px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:#fff;font:500 12px var(--font-sans)}
+.custom-form input{width:160px}
+.custom-form input[aria-invalid="true"]{border-color:var(--amber-ink)}
+.btn.small{height:28px;padding:0 10px;font-size:12px}
+
+/* ---------- before the first run */
+.board{position:relative}
+.idle-note{position:absolute;left:50%;top:150px;transform:translateX(-50%);max-width:46ch;padding:14px 18px;background:var(--paper);box-shadow:var(--shadow-paper);border-radius:2px;text-align:center;font-size:13px}
+.idle-note p{margin:0}
+.idle-msg{color:var(--ink-muted);font-size:13px;margin:8px 0}
+.mini-btn[disabled]{opacity:.4;cursor:default}
+.strip h2 .rename[disabled]{cursor:default}

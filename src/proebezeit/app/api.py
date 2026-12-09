@@ -69,7 +69,7 @@ def build_board(req: BoardRunRequest) -> BoardConfig:
     if req.industry_id not in tables.industries():
         raise ValueError(f"unknown industry {req.industry_id!r}")
     kinds = {r.stage_id: r for r in tables.stages(req.industry_id)}
-    unknown = [s.kind for s in req.stages if s.kind not in kinds]
+    unknown = [s.kind for s in req.stages if not s.is_custom and s.kind not in kinds]
     if unknown:
         raise ValueError(f"unknown stage types for {req.industry_id}: {unknown}")
     scenario = SCENARIOS[req.industry_id].model_copy(
@@ -77,7 +77,8 @@ def build_board(req: BoardRunRequest) -> BoardConfig:
     )
     stages = tuple(
         StageConfig(stage_id=s.stage_id, label=s.name, wip_limit=s.wip_limit, workers=s.seats,
-                    pen=kinds[s.kind].pen, rework_p=s.rework_pct / 100 if i else None)
+                    pen=s.pen if s.is_custom else kinds[s.kind].pen,
+                    rework_p=s.rework_pct / 100 if i else None)
         for i, s in enumerate(req.stages)
     )  # fmt: skip
     cfg = BoardConfig(
@@ -85,9 +86,10 @@ def build_board(req: BoardRunRequest) -> BoardConfig:
         swarming=req.swarming, block_holds_worker=req.block_holds_worker,
     )  # fmt: skip
     if req.cv_stage is not None:
-        worker = demo_worker({s.kind: s.demo_months for s in req.stages})
+        # custom stages have no stage type, so the CV profile has nothing to say about them
+        worker = demo_worker({s.kind: s.demo_months for s in req.stages if not s.is_custom})
         seat = cv_seat(worker, cfg, req.cv_stage, req.rule_set,
-                       kinds={s.stage_id: s.kind for s in req.stages})  # fmt: skip
+                       kinds={s.stage_id: None if s.is_custom else s.kind for s in req.stages})  # fmt: skip
         cfg = place(cfg, seat)
     return cfg
 
@@ -100,8 +102,9 @@ def topology_hash(req: BoardRunRequest) -> str:
         "industry": req.industry_id, "cards": req.cards, "cv_pos": cv_pos,
         "rule_set": req.rule_set if req.cv_stage else None, "swarming": req.swarming,
         "block_holds_worker": req.block_holds_worker,
-        "stages": [[s.kind, s.wip_limit, s.seats, s.rework_pct,
-                    s.demo_months if req.cv_stage else 0] for s in req.stages],
+        "stages": [["custom" if s.is_custom else s.kind, s.wip_limit, s.seats, s.rework_pct,
+                    s.demo_months if req.cv_stage and not s.is_custom else 0]
+                   for s in req.stages],
     }  # fmt: skip
     canon = json.dumps(data, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canon.encode()).hexdigest()[:8]

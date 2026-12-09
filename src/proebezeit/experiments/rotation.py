@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
 
+from proebezeit.data import tables
 from proebezeit.models.sim import BoardConfig, WorkerSpec
 from proebezeit.models.worker_input import RuleSet, StageStatus, WorkerInputV1
 
@@ -40,18 +40,33 @@ def cv_seat(
     board: BoardConfig,
     home: str,
     rule_set: RuleSet,
-    kinds: Mapping[str, str] | None = None,
+    kinds: Mapping[str, str | None] | None = None,
 ) -> WorkerSpec:
-    """``kinds`` maps board stage ids to industry stage ids (board lab ids st_1..st_6)."""
+    """``kinds`` maps board stage ids to industry stage ids (board lab ids st_1..st_6). ``None``
+    marks a custom stage with no stage type: no evidence, so UNKNOWN (novice factor, never a
+    swarming target), the same as a stage the CV does not mention."""
     ids = board.stage_ids()
-    kind = kinds or {s: s for s in ids}
+    kind: Mapping[str, str | None] = kinds or {s: s for s in ids}
+    novice_milli = tables.rule_constants(rule_set)[0]
 
-    def fit(s: str) -> Any:
-        return worker.fit(board.industry_id, kind[s], rule_set)
+    def factor(s: str) -> int:
+        k = kind[s]
+        return (
+            novice_milli
+            if k is None
+            else worker.fit(board.industry_id, k, rule_set).speed_factor_milli
+        )
 
-    factors = {s: fit(s).speed_factor_milli for s in ids}
+    def eligible(s: str) -> bool:
+        k = kind[s]
+        return (
+            k is not None
+            and worker.fit(board.industry_id, k, rule_set).status == StageStatus.ELIGIBLE
+        )
+
+    factors = {s: factor(s) for s in ids}
     downstream = ids[ids.index(home) + 1 :]
-    swarm_to = tuple(s for s in downstream if fit(s).status == StageStatus.ELIGIBLE)
+    swarm_to = tuple(s for s in downstream if eligible(s))
     return WorkerSpec(
         worker_id=CV_SEAT_ID, home=home, is_cv=True, factors_milli=factors, swarm_to=swarm_to
     )

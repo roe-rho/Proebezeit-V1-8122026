@@ -35,6 +35,16 @@ export class Board {
     this.root.append(h("div", { class: "empty-board" }, h("p", { text: message })));
   }
 
+  // Before the first run: the columns from the setup editor, no cards, no seats, and a note.
+  skeleton(columns, message) {
+    this.mount({ columns, titles: [] });
+    for (const c of columns) this.cols.get(c.id).wip.textContent = `– / ${c.wip_limit}`;
+    for (const id of ["backlog", "done"]) this.cols.get(id).wip.textContent = "–";
+    for (const col of this.cols.values()) col.heading.querySelector("button")?.setAttribute("disabled", "");
+    this.root.append(h("div", { class: "idle-note", role: "status" }, h("p", { text: message })));
+    this.run = null; // render() ignores frames until a real run is mounted
+  }
+
   // Backlog and Done are fixed ends; the stages in between come from the setup editor.
   mount(run) {
     this.run = run;
