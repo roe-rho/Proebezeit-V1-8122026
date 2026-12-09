@@ -27,6 +27,12 @@ Easiest: open `run_board_lab.py` in VS Code and press **Run** (▷), or pick the
 .venv\Scripts\python -m proebezeit
 ```
 
+`run_board_lab.py` always runs inside the project's `.venv`: if VS Code (or a terminal) uses another
+Python, such as Anaconda, it restarts itself with `.venv`, and it creates or repairs `.venv` on first
+use. Open this folder (`Proebezeit-V1-8122026`) in VS Code; the outer folder also has a `.vscode`
+setup that points to the same `.venv`. If imports are still underlined, run "Python: Select
+Interpreter" and pick `.venv`.
+
 Either way the server starts on http://127.0.0.1:5173 and the browser opens by itself
 (`--no-browser` to skip; if the port is taken, it only opens the browser). In **Board setup** pick a
 preset or build the stages (2–6) with WIP limit, seats and rework chance, optionally place a demo CV
