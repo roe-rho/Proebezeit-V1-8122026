@@ -27,6 +27,9 @@ function industry() {
 const PENS = [["dev", "Blue · development"], ["qa", "Green · quality"], ["ops", "Orange · operations"],
   ["design", "Pink · design"], ["edu", "Yellow · education"], ["mfg", "Teal · manufacturing"]];
 const isCustom = (k) => /^custom_\d+$/.test(k);
+// Default experience of the demo CV per stage: 12 months is eligible (it may swarm there) and lies in
+// the 6–23 month band, i.e. base speed under mild-v1.
+const DEMO_MONTHS = 12;
 
 function kind(id) {
   return industry().stages.find((st) => st.id === id);
@@ -41,7 +44,7 @@ function loadPreset(bp) {
   state.edit = {
     next: bp.stages.length + 1,
     stages: bp.stages.map((st, i) => ({ stage_id: `st_${i + 1}`, kind: st.kind, name: kind(st.kind).label,
-      wip: st.wip, seats: st.seats, rework_pct: st.rework_pct, months: 0 })),
+      wip: st.wip, seats: st.seats, rework_pct: st.rework_pct, months: DEMO_MONTHS })),
   };
   renderEditor();
 }
@@ -77,7 +80,7 @@ function renderEditor() {
         : [numberInput(st.rework_pct, L.rework_pct, `${st.name} rework chance back to the stage before, percent`, (v) => (st.rework_pct = v)), h("span", { class: "unit", text: "%" })]),
       h("td", {}, k.custom
         ? h("span", { class: "muted", title: "Custom stages have no stage type, so the CV profile has no experience for them: the CV seat works at novice speed there and never swarms into them.", text: "n/a" })
-        : numberInput(st.months, L.months, `${st.name} demo CV months`, (v) => (st.months = v), !hasCv)),
+        : numberInput(st.months, L.months, `${st.name} demo CV months`, (v) => { st.months = v; swarmHint(); }, !hasCv)),
       h("td", { class: "row-tools" },
         iconBtn("i-up", `Move ${st.name} earlier`, () => moveStage(i, -1), i === 0),
         iconBtn("i-dn", `Move ${st.name} later`, () => moveStage(i, 1), i === E.length - 1),
@@ -111,7 +114,7 @@ function idleBoard() {
 function addStage(k, name = k.label, pen = undefined) {
   const E = state.edit.stages;
   E.push({ stage_id: `st_${state.edit.next++}`, kind: k.id, name, pen, wip: state.presets.defaults.wip,
-    seats: state.presets.defaults.workers, rework_pct: E.length ? k.rework_pct : 0, months: 0 });
+    seats: state.presets.defaults.workers, rework_pct: E.length ? k.rework_pct : 0, months: isCustom(k.id) ? 0 : DEMO_MONTHS });
   renderEditor();
 }
 
@@ -166,12 +169,39 @@ function fillCvSelect() {
   syncCvControls();
 }
 
+function swarmHint() {
+  const E = state.edit ? state.edit.stages : [];
+  const cv = $("f-cv").value;
+  const at = E.findIndex((st) => st.stage_id === cv);
+  const later = at >= 0 ? E.slice(at + 1).filter((st) => !isCustom(st.kind)) : [];
+  const ok = later.filter((st) => Number(st.months) >= 3);
+  let msg = "Swarming: an idle CV worker helps in a later stage where it has at least 3 months of experience. Synthetic workers stay at home.";
+  if ($("f-swarm").checked) {
+    if (at === E.length - 1) msg = "Swarming is on, but the CV seat is in the last stage: there is no later stage to help in. Move the CV seat to an earlier stage.";
+    else if (!ok.length) msg = `Swarming is on, but the CV worker has fewer than 3 months in every later stage, so it will never swarm. Raise “Demo CV months” for ${later.map((st) => st.name).join(" or ") || "a later stage"} to 3 or more.`;
+    else msg = `Swarming is on: when the CV seat has nothing to do in ${E[at].name}, it may help in ${ok.map((st) => st.name).join(", ")}.`;
+  }
+  $("hint").textContent = msg;
+}
+
+function onSwarmToggle() {
+  if ($("f-swarm").checked && $("f-cv").value === "") {
+    const E = state.edit.stages;
+    $("f-cv").value = E[0].stage_id; // only the CV worker swarms, so it needs a seat
+    syncCvControls();
+    $("f-swarm").checked = true;
+  }
+  swarmHint();
+  refreshChecks();
+}
+
 function syncCvControls() {
   const hasCv = $("f-cv").value !== "";
   $("f-rule").disabled = !hasCv;
-  $("f-swarm").disabled = !hasCv;
-  $("swarm-wrap").setAttribute("aria-disabled", String(!hasCv));
+  // Swarming stays clickable: switching it on without a CV seat places the CV seat in the first
+  // stage (only the CV worker swarms), and the hint says why it may still have no effect.
   if (!hasCv) $("f-swarm").checked = false;
+  swarmHint();
   // custom stages show "n/a" instead of a months input
   for (const inp of $("stage-rows").querySelectorAll("tr td:nth-child(7) input")) inp.disabled = !hasCv;
   refreshChecks();
@@ -238,8 +268,10 @@ function readRequest() {
   };
 }
 
-async function submit(ev) {
-  ev.preventDefault();
+// autoplay: Apply & re-run / Play start the simulation at once; on page load the run is only
+// loaded, so the board shows its start state (every card in the Backlog) until Play is pressed.
+async function submit(ev, autoplay = true) {
+  ev?.preventDefault();
   const { errors, body } = readRequest();
   $("form-error").textContent = errors.join(" ");
   if (errors.length) return;
@@ -255,7 +287,7 @@ async function submit(ev) {
     run.size_hours = industry().size_hours;
     state.applied = applyKey(body);
     loadRun(run);
-    play(); // the simulation starts right away; the board fills as it plays
+    if (autoplay) play();
   } catch (e) {
     $("form-error").textContent = e.message;
   } finally {
@@ -296,7 +328,9 @@ function renameStage(stageId, name, fromBoard) {
 // ------------------------------------------------------------------ playback
 const board = new Board($("board"), { onCard: openCard, onMore: openList, onSeat: openSeat,
   onRename: (id, name) => renameStage(id, name, true) });
-const dash = new Dashboard();
+const dash = new Dashboard({
+  forecast: (q) => api(`/api/board/runs/${state.run.run_id}/forecast?${new URLSearchParams(q)}`),
+});
 let dashPending = false;
 
 function loadRun(run) {
@@ -330,7 +364,7 @@ function show(i, animate) {
   }
   $("pb-scrub").value = String(state.i);
   $("clock").textContent = `hour ${fmt1(f.t)} / ${run.horizon_h}`;
-  $("status").textContent = `seed ${run.seed} · topo ${run.topology} · event ${state.i} / ${run.frames.length - 1}`;
+  $("status").textContent = `seed ${run.seed} · topo ${run.topology} · ${state.i === 0 ? "start · press ▶ Play" : `event ${state.i} / ${run.frames.length - 1}`}`;
   $("status").title = "topo = short hash of stages, WIP limits, seats, rework and CV settings (not names)";
   renderSeat();
   if (state.i === run.frames.length - 1) pause();
@@ -515,7 +549,12 @@ function findCard(id) {
     const c = f[key].top.find((x) => x.id === id);
     if (c) return [c, key];
   }
-  return [null, null];
+  // not among the four shown: build the card from its record (Backlog or Done)
+  const r = recordOf(id);
+  if (!r) return [null, null];
+  const base = { id, size: r.size, worker: null, attempt: 0, stage_idx: null, cv: r.cv, rework: false, wait: 0 };
+  if (r.done_t !== null && r.done_t <= f.t) return [{ ...base, state: "done", lead: r.lead }, "done"];
+  return [{ ...base, state: "backlog" }, "backlog"];
 }
 
 function openCard(id, opener) {
@@ -542,20 +581,35 @@ function openCard(id, opener) {
   openDrawer(`#${c.id}`, board.title(c.id), dl, opener);
 }
 
-function openList(colId, label, list, total) {
-  let body;
-  if (list) {
-    body = h("ul", {}, ...list.map((c) => h("li", {}, h("button", {
-      type: "button", on: { click: () => openCard(c.id, document.querySelector(`.card[data-id="${c.id}"]`)) },
-    }, h("span", { class: "num", text: `#${c.id}` }), board.title(c.id)))));
-  } else {
-    const f = state.run.frames[state.i];
-    body = h("p", { text: colId === "backlog"
-      ? `${total} cards are waiting. Cards are pulled in number order, so the next ones are #${f.backlog.top.map((c) => c.id).join(", #")}.`
-      : `${total} cards are done. The four most recent are on the board; the timeline CSV has every event.` });
+// Every card of a column in the side drawer. Backlog: all waiting cards in pull order (ids come as
+// ranges from the server); Done: all finished cards, most recent first, with their lead time.
+function listedCards(colId, list) {
+  const f = state.run.frames[state.i];
+  const rec = recordOf;
+  if (colId === "backlog") {
+    const ids = f.backlog.ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, k) => a + k));
+    return ids.map((id) => ({ id, size: rec(id)?.size, note: "waiting" }));
   }
+  if (colId === "done") {
+    return state.run.card_records.filter((c) => c.done_t !== null && c.done_t <= f.t)
+      .sort((a, b) => b.done_t - a.done_t || b.id - a.id)
+      .map((c) => ({ id: c.id, size: c.size, note: `lead ${fmt1(c.lead)} h` }));
+  }
+  return list.map((c) => ({ id: c.id, size: c.size, note: board.stateText(c, colId, f) }));
+}
+
+function openList(colId, label, list, total) {
+  const items = listedCards(colId, list);
+  const intro = colId === "backlog" ? "Pulled from the top, in number order." : colId === "done" ? "Most recent first." : null;
+  const body = h("div", {}, intro ? h("p", { class: "muted", text: intro }) : null,
+    h("ol", { class: "card-list" }, ...items.map((c) => h("li", {}, h("button", {
+      type: "button", on: { click: () => openCard(c.id, document.querySelector(`.card[data-id="${c.id}"]`)) },
+    }, h("span", { class: "num id", text: `#${c.id}` }), h("span", { class: "t", text: board.title(c.id) }),
+    h("span", { class: "size num", text: c.size || "" }), h("span", { class: "note", text: c.note }))))));
   openDrawer(`${total} cards`, label, body);
 }
+
+const recordOf = (id) => state.run.card_records.find((c) => c.id === id);
 
 // ------------------------------------------------------------------ export
 function fillExport(run) {
@@ -589,14 +643,13 @@ async function init() {
   $("cfd-dcfd").addEventListener("change", () => state.run && dash.render(state.i));
   let resizeT;
   new ResizeObserver(() => { clearTimeout(resizeT); resizeT = setTimeout(() => state.run && dash.render(state.i), 120); }).observe(document.querySelector(".dash"));
-  initFolds();
-  dash.idle();
-  $("pb-play").disabled = false;
-  $("status").textContent = "not started";
+  initViews();
+  submit(null, false);
 
   $("f-industry").addEventListener("change", () => { $("f-cv").value = ""; loadPreset(industry().board_presets[0]); });
   $("f-cv").addEventListener("change", syncCvControls);
-  for (const id of ["f-cards", "f-seed", "f-rule", "f-swarm"]) $(id).addEventListener("input", refreshChecks);
+  for (const id of ["f-cards", "f-seed", "f-rule"]) $(id).addEventListener("input", refreshChecks);
+  $("f-swarm").addEventListener("change", onSwarmToggle);
   $("sp-close").addEventListener("click", () => closeSeat());
   mountGlossary();
   $("gl-btn").addEventListener("click", () => ($("glossary").dataset.open === "true" ? closeGlossary() : openGlossary()));
@@ -641,30 +694,82 @@ async function init() {
 
 // ------------------------------------------------------------------ metric drawers
 // Plain <details>; open/closed is remembered so a new seed or policy keeps the layout.
-const FOLD_KEY = "proebezeit.folds.v1";
+// ------------------------------------------------------------------ analytics menu
+// Businessmap-style menu bar (DECISION_LOG B20): Dashboard plus dropdown groups; one view at a time.
+// Menu button pattern: click / Enter / Space / ↓ opens, ↑ ↓ Home End move, Esc closes, Tab leaves.
+const VIEW_KEY = "proebezeit.view.v1";
 
-function initFolds() {
-  const folds = [...document.querySelectorAll("details.fold")];
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem(FOLD_KEY) || "{}"); } catch { saved = {}; }
-  for (const d of folds) if (typeof saved[d.dataset.key] === "boolean") d.open = saved[d.dataset.key];
-  const sync = () => {
-    const all = folds.every((d) => d.open);
-    $("expand-all").textContent = all ? "Collapse all" : "Expand all";
-    $("expand-all").setAttribute("aria-pressed", String(all));
+function initViews() {
+  const nav = document.querySelector(".an-nav");
+  const tops = [...nav.querySelectorAll(".an-top")];
+  const menuOf = (btn) => (btn.getAttribute("aria-controls") ? $(btn.getAttribute("aria-controls")) : null);
+  const items = (menu) => [...menu.querySelectorAll("button[data-view]")];
+  let hoverT;
+  let hoverAt = 0; // a click right after hover-open must not close the menu again
+
+  const close = (except = null) => {
+    for (const t of tops) {
+      const m = menuOf(t);
+      if (m && t !== except) { m.hidden = true; t.setAttribute("aria-expanded", "false"); }
+    }
   };
-  for (const d of folds) {
-    d.addEventListener("toggle", () => {
-      try { localStorage.setItem(FOLD_KEY, JSON.stringify(Object.fromEntries(folds.map((x) => [x.dataset.key, x.open])))); } catch { /* private mode */ }
-      sync();
-      if (d.open && state.run) dash.render(state.i); // charts measure their width only when visible
+  const open = (btn, focus = null) => {
+    close(btn);
+    const m = menuOf(btn);
+    m.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    if (focus === "first") items(m)[0].focus();
+    if (focus === "last") items(m).at(-1).focus();
+  };
+
+  const select = (view, focusTop = false) => {
+    if (!document.querySelector(`.view[data-view="${view}"]`)) view = "dashboard";
+    for (const v of document.querySelectorAll(".view")) v.hidden = v.dataset.view !== view;
+    for (const b of nav.querySelectorAll("button[data-view]")) {
+      if (b.dataset.view === view) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+    }
+    for (const t of tops) {
+      const m = menuOf(t);
+      const on = t.dataset.view === view || (m && items(m).some((b) => b.dataset.view === view));
+      t.classList.toggle("active", Boolean(on));
+      if (on && focusTop) t.focus();
+    }
+    try { localStorage.setItem(VIEW_KEY, view); } catch { /* private mode */ }
+    close();
+    dash.setView(view); // draws the charts of the visible view only
+  };
+
+  for (const t of tops) {
+    const m = menuOf(t);
+    if (!m) { t.addEventListener("click", () => select(t.dataset.view)); continue; }
+    t.addEventListener("click", () => {
+      if (m.hidden) open(t);
+      else if (performance.now() - hoverAt > 400) close();
     });
+    t.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") { e.preventDefault(); open(t, "first"); }
+      if (e.key === "ArrowUp") { e.preventDefault(); open(t, "last"); }
+    });
+    const li = t.parentElement;
+    li.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { clearTimeout(hoverT); if (m.hidden) { hoverAt = performance.now(); open(t); } } });
+    li.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { hoverT = setTimeout(() => { if (!li.contains(document.activeElement)) close(); }, 180); } });
+    m.addEventListener("keydown", (e) => {
+      const list = items(m), k = list.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); list[(k + 1) % list.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); list[(k - 1 + list.length) % list.length].focus(); }
+      else if (e.key === "Home") { e.preventDefault(); list[0].focus(); }
+      else if (e.key === "End") { e.preventDefault(); list.at(-1).focus(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); t.focus(); }
+      else if (e.key === "Tab") close();
+    });
+    for (const b of items(m)) b.addEventListener("click", () => select(b.dataset.view, true));
   }
-  $("expand-all").addEventListener("click", () => {
-    const open = !folds.every((d) => d.open);
-    for (const d of folds) d.open = open;
-  });
-  sync();
+  document.addEventListener("pointerdown", (e) => { if (!nav.contains(e.target)) close(); });
+
+  for (const id of ["fc-items", "fc-blocks"]) $(id).addEventListener("input", () => state.run && dash.render(state.i));
+  let saved = "dashboard";
+  try { saved = localStorage.getItem(VIEW_KEY) || "dashboard"; } catch { /* private mode */ }
+  select(saved);
 }
 
 init();

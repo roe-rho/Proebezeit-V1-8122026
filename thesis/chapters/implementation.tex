@@ -316,6 +316,27 @@ For a drained run it equals $\sum_k L_k$ exactly, which gives a second self-chec
 Little's law. Baseline: $D_{\mathrm{CFD}} = 2270.2$ item-hours, and the sum of all lead times is the
 same number.
 
+\subsection{Monte Carlo forecasts}
+
+The \emph{Forecasting} views answer two questions at the current moment $t$ of the playback: how many
+cards will be finished in the next $m$ blocks of 8 hours (\emph{How Many}), and how long it will
+take to finish the next $N$ cards (\emph{When}). The history is the number of cards finished in each
+complete 8-hour block before $t$, $h_1, \dots, h_B$; with fewer than three blocks no forecast is
+made. One trial draws blocks from this history at random, with replacement. For How Many it adds up
+$m$ draws; for When it keeps drawing until $N$ cards are reached and reports $8 \times$ the number of
+blocks it needed (a trial that needs more than 2{,}000 blocks counts as not reached). The engine
+runs $n = 10{,}000$ trials with the seed \code{SeedSequence([run seed, 9001, frame])}, sorts the
+results $x_{(1)} \le \dots \le x_{(n)}$ and reports for each likelihood $q \in \{50, 70, 85, 95\,\%\}$
+\begin{equation}
+  \text{When: } x_{(\lceil n q \rceil)}, \qquad\qquad
+  \text{How Many: } x_{(\lfloor n (1-q) \rfloor + 1)}.
+\end{equation}
+So at least a share $q$ of the trials finished \emph{within} the When value, or finished \emph{at
+least} the How Many value: more certainty means a later date or fewer cards. Because the simulation
+knows the future of the same run, the chart also shows what actually happened, as a check of the
+method, not of any person. A test enumerates a three-block history exactly ($3^k$ sequences) and
+compares it with the Monte Carlo values; they agree for all four likelihoods.
+
 \subsection{Comparing two arms}
 \label{sec:bootstrap}
 
@@ -396,33 +417,40 @@ attributes, and my own policy silently blocked all of them. Everything now goes 
 or \code{element.style.setProperty} from script, which the policy allows. Text from the server is
 always inserted with \code{textContent}, never as HTML.
 
-\subsection{The metric drawers}
+\subsection{The analytics menu}
 
-Below the board the charts sit in three plain HTML \code{<details>} sections: \emph{Flow} (open by
-default: cumulative flow, the key figures and a table of classic Kanban metrics), \emph{Bottlenecks
-\& seats} (the three study measures and two heatmaps) and \emph{Distributions} (cycle time
-scatterplot, WIP aging, throughput, lead time histogram, WIP over time). Each summary line shows a
-few live numbers, so the important values are visible even when a section is closed.
+Below the board the charts sit under one menu bar, laid out like the analytics of common Kanban
+tools: \emph{Dashboard} (key figures, the table of classic Kanban metrics and the time in column),
+\emph{Cycle Time} (scatterplot, cycle and lead time histograms, heatmap of card-hours per column and
+state), \emph{Throughput} (run chart with an average line, histogram), \emph{WIP} (aging, run chart),
+\emph{Flow} (cumulative flow, flow efficiency over time, seat heatmap), \emph{Forecasting} (How
+Many, When) and \emph{Study} (the three measures of Section~\ref{sec:metrics}). A top item with a
+small arrow opens a menu; only one view is shown at a time, at the full width of the page.
 
-The charts are hand-written SVG, and each one measures its own width before drawing. That is a
-trap with \code{<details>}: inside a closed section an element has a measured width of 0 pixels,
-so a chart drawn there would come out as an empty box and stay empty after opening. To avoid this,
-a chart is only drawn when its section is open, and opening a section triggers a redraw:
+The charts are hand-written SVG, and each one measures its own width before drawing. A hidden view
+has a measured width of 0 pixels, so a chart drawn there would come out as an empty box. Therefore
+only the charts of the visible view are drawn, and choosing a view triggers a redraw:
 
-\begin{lstlisting}[language=JavaScript,caption={Charts are drawn only inside open sections (\code{frontend/js/dashboard.js}).},label={lst:folds}]
-const FOLDS = { flow: ["cfd"], bottle: ["stageHeat", "workerHeat", "supLine", "freezeBars", "dcfdLine"],
-  dist: ["scatter", "aging", "throughput", "leadHist", "wipLine"] };
+\begin{lstlisting}[language=JavaScript,caption={Each view names the charts it draws (\code{frontend/js/dashboard.js}).},label={lst:views}]
+export const VIEWS = {
+  dashboard: [], "cycle-scatter": ["scatter"], "cycle-hist": ["cycleHist", "leadHist"],
+  "tp-run": ["throughput"], "fc-when": ["forecastWhen"], /* ... 16 views in total */ };
 
-for (const [key, charts] of Object.entries(FOLDS)) {
-  if (!$(`fold-${key}`).open) continue;
-  for (const name of charts) this[name]();
-}
+for (const name of VIEWS[this.view] ?? []) this[name]();
 \end{lstlisting}
 
-Which sections are open is remembered in the browser's \code{localStorage}, so changing the seed
-does not collapse everything again. Every chart has SVG and PNG buttons that export it with its
-title and legend, and the CSV export gives a readable summary (one row per measure, with unit and
-meaning), the event timeline, the board topology and the seat times.
+The percentile lines (50, 70, 85 and 95\,\%) have the same four colours in every chart: warm ink
+for the less certain lines, cool ink for the more certain ones, and the 85\,\% line, which is used
+as the service level expectation (SLE), is drawn solid. The last view is remembered in the
+browser's \code{localStorage}. Every chart has SVG and PNG buttons that export it with its title and
+legend, and the CSV export gives a readable summary (one row per measure, with unit and meaning),
+the event timeline, the board topology and the seat times.
+
+The first frame of a run is the start state: every card is in the Backlog and the stages are empty,
+and nothing moves until \emph{Play}. ``+$N$ more'' under a column opens the full list of cards. The
+demo CV seat starts with 12 months per stage, which is eligible for swarming (Section~\ref{sec:speed});
+with 0 months the seat would be a novice everywhere and swarming could never happen, which looked
+like a broken switch.
 
 % ---------------------------------------------------------------------------------------------
 \section{Design decisions}
@@ -540,10 +568,16 @@ pre-drawn number $u_{k,i,a}$ and the same chance.
 \subsection{Layout of the metrics and the glossary}
 
 The first dashboard was one long page of charts below the board. It had every number, but it was
-hard to find the one you needed, and screenshots for the thesis became very tall. I compared a
-tabbed view with the three \code{<details>} sections. Tabs hide the summary numbers of the other
-tabs, while closed \code{<details>} sections still show them in their summary line, and they work
-without any extra script. So I used \code{<details>}.
+hard to find the one you needed, and screenshots for the thesis became very tall. My second version
+used three \code{<details>} drawers (Flow, Bottlenecks \& seats, Distributions), because closed
+drawers still show a few summary numbers and need no script. In use, two problems showed up: the
+charts were grouped by my own categories, which a Kanban practitioner does not know, and with two
+drawers open the page was long again. The third version follows Jakob's law \cite{nielsen2000}:
+people spend most of their time in other tools and expect this one to work the same way. Kanban
+analytics tools group their charts by the question they answer (cycle time, throughput, WIP, flow,
+forecasting) in one menu bar, so I used the same grouping and the standard menu button pattern
+(click or hover opens it, arrow keys move, Esc closes). The price is one more click to reach a chart,
+and the summary numbers of the drawers are gone; the Dashboard view replaces them.
 
 For the glossary I first thought about a permanent sidebar. But the board already needs the full
 width at five or six stages, and a sidebar would take about a quarter of it all the time. The
@@ -555,7 +589,7 @@ also appear as tooltips on the metric names.
 \section{Testing}
 \label{sec:testing}
 
-The project has 92 automated tests (pytest), plus linting (ruff), static type checking (mypy in
+The project has 103 automated tests (pytest), plus linting (ruff), static type checking (mypy in
 strict mode) and an import check that keeps the simulation from importing the CV-reading code (the
 privacy wall). The tests I rely on most:
 \begin{itemize}
@@ -567,6 +601,9 @@ privacy wall). The tests I rely on most:
     scenario rule.
   \item \textbf{Self-checks}: Little's law gap and $D_{\mathrm{CFD}} = \sum_k L_k$ for drained runs,
     and the seat state hours of every seat add up to the makespan.
+  \item \textbf{Hand calculation}: the folder \code{ronancalculations/} holds a five-card board
+    worked through by hand (every metric, plus the forecasts by exact enumeration) and a script that
+    compares each hand value with the engine. All of them are equal.
 \end{itemize}
 
 % ---------------------------------------------------------------------------------------------

@@ -28,6 +28,18 @@ def _card(c: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def id_ranges(ids: list[int]) -> list[list[int]]:
+    """[3, 4, 5, 9] -> [[3, 5], [9, 9]]: every Backlog card id in a few numbers (the Backlog is
+    pulled in number order, so this is normally one range)."""
+    out: list[list[int]] = []
+    for i in ids:
+        if out and i == out[-1][1] + 1:
+            out[-1][1] = i
+        else:
+            out.append([i, i])
+    return out
+
+
 def compact(frame: dict[str, Any], stage_ids: tuple[str, ...]) -> dict[str, Any]:
     cols: dict[str, list[dict[str, Any]]] = {sid: [] for sid in stage_ids}
     backlog: list[dict[str, Any]] = []
@@ -43,7 +55,11 @@ def compact(frame: dict[str, Any], stage_ids: tuple[str, ...]) -> dict[str, Any]
     return {
         "t": frame["t"],
         "cols": cols,
-        "backlog": {"n": len(backlog), "top": [_card(c) for c in backlog[:SHOWN]]},
+        "backlog": {
+            "n": len(backlog),
+            "top": [_card(c) for c in backlog[:SHOWN]],
+            "ranges": id_ranges([c["id"] for c in backlog]),
+        },
         "done": {"n": len(done), "top": [_card(c) for c in done[:SHOWN]]},
         "workers": frame["workers"],
         "wip": frame["wip"],

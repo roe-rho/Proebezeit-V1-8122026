@@ -102,23 +102,59 @@
 
   <section class="board" id="board" aria-label="Kanban board"></section>
 
-  <section class="dash" aria-label="Live flow analytics">
-    <div class="dash-bar"><button class="btn" type="button" id="expand-all">Expand all</button></div>
-    <details class="fold" id="fold-flow" data-key="flow" open>
-      <summary><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg><h2>Flow</h2><span class="sum num" id="sum-flow"></span></summary>
-      <div class="dash-row r-cfd">
-        <div class="sheet">
-          <div class="sheet-head"><h2>Cumulative flow</h2>
-            <label class="check small"><input type="checkbox" id="cfd-dcfd">Show D_CFD area</label></div>
-          <p class="sub">Cards per column over time, sampled on a regular grid. Hatched area = D_CFD (unfinished item-hours since t = 0).</p>
-          <svg class="viz" id="cfd" role="img" aria-label="Cumulative flow diagram"></svg>
-          <div class="viz-legend" id="cfd-legend" aria-hidden="true"></div>
-        </div>
+  <section class="dash" aria-label="Flow analytics">
+    <nav class="an-nav" aria-label="Analytics views">
+      <ul class="an-bar">
+        <li><button type="button" class="an-top" data-view="dashboard">Dashboard</button></li>
+        <li class="an-group"><button type="button" class="an-top" aria-haspopup="true" aria-expanded="false" aria-controls="m-cycle">Cycle Time<svg class="dn" aria-hidden="true"><use href="#i-dn"/></svg></button>
+          <ul class="an-menu" id="m-cycle" hidden>
+            <li><button type="button" data-view="cycle-scatter">Scatter Plot</button></li>
+            <li><button type="button" data-view="cycle-hist">Histogram</button></li>
+            <li><button type="button" data-view="cycle-heat">Heat Map</button></li>
+          </ul></li>
+        <li class="an-group"><button type="button" class="an-top" aria-haspopup="true" aria-expanded="false" aria-controls="m-tp">Throughput<svg class="dn" aria-hidden="true"><use href="#i-dn"/></svg></button>
+          <ul class="an-menu" id="m-tp" hidden>
+            <li><button type="button" data-view="tp-run">Run Chart</button></li>
+            <li><button type="button" data-view="tp-hist">Histogram</button></li>
+          </ul></li>
+        <li class="an-group"><button type="button" class="an-top" aria-haspopup="true" aria-expanded="false" aria-controls="m-wip">WIP<svg class="dn" aria-hidden="true"><use href="#i-dn"/></svg></button>
+          <ul class="an-menu" id="m-wip" hidden>
+            <li><button type="button" data-view="wip-aging">Aging WIP</button></li>
+            <li><button type="button" data-view="wip-run">WIP Run Chart</button></li>
+          </ul></li>
+        <li class="an-group"><button type="button" class="an-top" aria-haspopup="true" aria-expanded="false" aria-controls="m-flow">Flow<svg class="dn" aria-hidden="true"><use href="#i-dn"/></svg></button>
+          <ul class="an-menu" id="m-flow" hidden>
+            <li><button type="button" data-view="flow-cfd">Cumulative Flow</button></li>
+            <li><button type="button" data-view="flow-eff">Flow Efficiency</button></li>
+            <li><button type="button" data-view="flow-seats">Seat Time</button></li>
+          </ul></li>
+        <li class="an-group"><button type="button" class="an-top" aria-haspopup="true" aria-expanded="false" aria-controls="m-fc">Forecasting<svg class="dn" aria-hidden="true"><use href="#i-dn"/></svg></button>
+          <ul class="an-menu" id="m-fc" hidden>
+            <li><button type="button" data-view="fc-howmany">How Many</button></li>
+            <li><button type="button" data-view="fc-when">When</button></li>
+          </ul></li>
+        <li class="an-group"><button type="button" class="an-top" aria-haspopup="true" aria-expanded="false" aria-controls="m-study">Study<svg class="dn" aria-hidden="true"><use href="#i-dn"/></svg></button>
+          <ul class="an-menu" id="m-study" hidden>
+            <li><button type="button" data-view="study-sup">S_up · starved</button></li>
+            <li><button type="button" data-view="study-freeze">Handoff freeze</button></li>
+            <li><button type="button" data-view="study-dcfd">D_CFD</button></li>
+          </ul></li>
+      </ul>
+      <p class="an-now num" id="an-now" aria-live="polite"></p>
+    </nav>
+
+    <div class="view" data-view="dashboard">
+      <div class="dash-row r-2">
         <div class="sheet">
           <h2>Flow metrics so far</h2>
           <p class="sub">Speed changes the display only</p>
           <dl class="figs" id="figs"></dl>
           <p class="final" id="final" hidden></p>
+        </div>
+        <div class="sheet">
+          <h2>Measures of this study</h2>
+          <p class="sub">The three measures the thesis compares between rotation arms</p>
+          <dl class="figs study" id="figs-study"></dl>
         </div>
       </div>
       <div class="dash-row r-2 r-kanban">
@@ -133,40 +169,86 @@
           <table class="kanban" id="timecol"><thead><tr><th scope="col">Stage</th><th scope="col" class="r">Avg h per card</th><th scope="col" class="r">Cards reached</th><th scope="col" class="r">WIP now</th></tr></thead><tbody></tbody></table>
         </div>
       </div>
-    </details>
-    <details class="fold" id="fold-bottle" data-key="bottle">
-      <summary><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg><h2>Bottlenecks &amp; seats</h2><span class="sum num" id="sum-bottle"></span></summary>
+    </div>
+
+    <div class="view" data-view="cycle-scatter" hidden>
+      <div class="sheet"><h2>Cycle time scatter plot</h2><p class="sub">Each dot is a finished card: when it finished (x) and how long it took from the first stage to Done (y). The lines show the 50 / 70 / 85 / 95 % percentiles so far; 85 % is the service level expectation (SLE).</p>
+        <svg class="viz" id="scatter" role="img" aria-label="Cycle time scatter plot"></svg><div class="viz-legend" id="scatter-legend" aria-hidden="true"></div></div>
+    </div>
+    <div class="view" data-view="cycle-hist" hidden>
+      <div class="dash-row r-2">
+        <div class="sheet"><h2>Cycle time histogram</h2><p class="sub">Finished cards by cycle time (first stage to Done), with the percentile lines</p>
+          <svg class="viz" id="cyclehist" role="img" aria-label="Cycle time histogram"></svg></div>
+        <div class="sheet"><h2>Lead time histogram</h2><p class="sub">Finished cards by lead time (Backlog to Done)</p>
+          <svg class="viz" id="leadhist" role="img" aria-label="Lead time histogram"></svg></div>
+      </div>
+    </div>
+    <div class="view" data-view="cycle-heat" hidden>
+      <div class="sheet"><h2>Heat map · time in column</h2><p class="sub">Card-hours so far, by column and card state: darker = more time. Long waiting or freeze cells show where cycle time goes.</p>
+        <svg class="viz" id="heat-stage" role="img" aria-label="Heat map of card-hours by column and state"></svg><div class="heat-key" id="heat-stage-key" aria-hidden="true"></div></div>
+    </div>
+    <div class="view" data-view="tp-run" hidden>
+      <div class="sheet"><h2>Throughput run chart</h2><p class="sub" id="throughput-sub">Cards finished per block</p>
+        <svg class="viz" id="throughput" role="img" aria-label="Throughput run chart"></svg><div class="viz-legend" id="throughput-legend" aria-hidden="true"></div></div>
+    </div>
+    <div class="view" data-view="tp-hist" hidden>
+      <div class="sheet"><h2>Throughput histogram</h2><p class="sub" id="tphist-sub">How many blocks finished 0, 1, 2, … cards</p>
+        <svg class="viz" id="tphist" role="img" aria-label="Throughput histogram"></svg></div>
+    </div>
+    <div class="view" data-view="wip-aging" hidden>
+      <div class="sheet"><h2>Aging WIP</h2><p class="sub">Cards in progress now, by column and age in progress. Lines = cycle time percentiles of finished cards: a dot above the 85 % line is older than most finished cards were.</p>
+        <svg class="viz" id="aging" role="img" aria-label="Aging work in progress"></svg><div class="viz-legend" id="aging-legend" aria-hidden="true"></div></div>
+    </div>
+    <div class="view" data-view="wip-run" hidden>
+      <div class="sheet"><h2>WIP run chart</h2><p class="sub">Cards inside the stages over time</p>
+        <svg class="viz" id="wipline" role="img" aria-label="Work in progress over time"></svg></div>
+    </div>
+    <div class="view" data-view="flow-cfd" hidden>
       <div class="sheet">
-        <h2>Measures specific to this study</h2>
-        <p class="sub">The three measures the thesis compares between rotation arms</p>
-        <dl class="figs study" id="figs-study"></dl>
+        <div class="sheet-head"><h2>Cumulative flow diagram</h2>
+          <label class="check small"><input type="checkbox" id="cfd-dcfd">Show D_CFD area</label></div>
+        <p class="sub">Cards per column over time. A band that gets wider means a queue is building up. Hatched area = D_CFD (unfinished item-hours since t = 0).</p>
+        <svg class="viz" id="cfd" role="img" aria-label="Cumulative flow diagram"></svg>
+        <div class="viz-legend" id="cfd-legend" aria-hidden="true"></div>
       </div>
-      <div class="dash-row r-2">
-        <div class="sheet"><h2>Heatmap · time in column</h2><p class="sub">Card-hours so far, by column and card state</p>
-          <svg class="viz" id="heat-stage" role="img" aria-label="Heatmap of card-hours by column and state"></svg><div class="heat-key" id="heat-stage-key" aria-hidden="true"></div></div>
-        <div class="sheet"><h2>Heatmap · worker time</h2><p class="sub">Share of elapsed time per seat state</p>
-          <svg class="viz" id="heat-worker" role="img" aria-label="Heatmap of worker time by state"></svg><div class="heat-key" id="heat-worker-key" aria-hidden="true"></div></div>
+    </div>
+    <div class="view" data-view="flow-eff" hidden>
+      <div class="sheet"><h2>Flow efficiency</h2><p class="sub">Working time ÷ lead time of the cards finished so far. The rest of their lead time was waiting, freeze or blocked time.</p>
+        <svg class="viz" id="effline" role="img" aria-label="Flow efficiency over time"></svg></div>
+    </div>
+    <div class="view" data-view="flow-seats" hidden>
+      <div class="sheet"><h2>Heat map · seat time</h2><p class="sub">Share of elapsed time each seat spent in each state</p>
+        <svg class="viz" id="heat-worker" role="img" aria-label="Heat map of seat time by state"></svg><div class="heat-key" id="heat-worker-key" aria-hidden="true"></div></div>
+    </div>
+    <div class="view" data-view="fc-howmany" hidden>
+      <div class="sheet fc">
+        <div class="sheet-head"><h2>Forecast · how many cards</h2>
+          <label class="fc-in">Next <input type="number" id="fc-blocks" min="1" max="60" value="3" inputmode="numeric"> blocks of 8 h</label></div>
+        <p class="sub">Monte Carlo: 10,000 trials, each adds up randomly picked 8-hour blocks of this run's throughput so far. It shows the spread that past throughput allows; it is not a promise and says nothing about real people.</p>
+        <p class="fc-msg" id="fc-howmany-msg" role="status"></p>
+        <svg class="viz" id="fc-howmany-chart" role="img" aria-label="How many cards forecast histogram"></svg>
+        <table class="kanban fc-table" id="fc-howmany-table"><thead><tr><th scope="col">Likelihood</th><th scope="col" class="r">At least</th><th scope="col">Reads as</th></tr></thead><tbody></tbody></table>
       </div>
-      <div class="dash-row r-3">
-        <div class="sheet"><h2>S_up · starved</h2><p class="sub">Share of staffed time seats had nothing to pull</p><svg class="viz" id="supline" role="img" aria-label="S_up starved share over time"></svg></div>
-        <div class="sheet"><h2>Handoff freeze</h2><p class="sub">Card-hours finished cards waited for a downstream slot, per column</p><svg class="viz" id="freezebars" role="img" aria-label="Handoff freeze per column"></svg></div>
-        <div class="sheet"><h2>D_CFD</h2><p class="sub">Unfinished item-hours, accumulating since t = 0</p><svg class="viz" id="dcfdline" role="img" aria-label="D_CFD over time"></svg></div>
+    </div>
+    <div class="view" data-view="fc-when" hidden>
+      <div class="sheet fc">
+        <div class="sheet-head"><h2>Forecast · when will they be done</h2>
+          <label class="fc-in">Cards <input type="number" id="fc-items" min="1" max="200" value="10" inputmode="numeric"></label></div>
+        <p class="sub">Monte Carlo: 10,000 trials, each draws 8-hour blocks of this run's throughput so far until that many cards are finished. It shows the spread that past throughput allows; it is not a promise and says nothing about real people.</p>
+        <p class="fc-msg" id="fc-when-msg" role="status"></p>
+        <svg class="viz" id="fc-when-chart" role="img" aria-label="When forecast histogram"></svg>
+        <table class="kanban fc-table" id="fc-when-table"><thead><tr><th scope="col">Likelihood</th><th scope="col" class="r">Within</th><th scope="col">Reads as</th></tr></thead><tbody></tbody></table>
       </div>
-    </details>
-    <details class="fold" id="fold-dist" data-key="dist">
-      <summary><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg><h2>Distributions</h2><span class="sum num" id="sum-dist"></span></summary>
-      <div class="dash-row r-2">
-        <div class="sheet"><h2>Cycle time scatterplot</h2><p class="sub">Each dot is a finished card: when it finished and how long it took from first stage to Done. Lines = 50 / 85 / 95 % so far.</p>
-          <svg class="viz" id="scatter" role="img" aria-label="Cycle time scatterplot"></svg><div class="viz-legend" id="scatter-legend" aria-hidden="true"></div></div>
-        <div class="sheet"><h2>WIP aging</h2><p class="sub">Cards in progress now, by column and age. Lines = cycle time 50 / 85 % of finished cards.</p>
-          <svg class="viz" id="aging" role="img" aria-label="Work in progress aging"></svg><div class="viz-legend" id="aging-legend" aria-hidden="true"></div></div>
-      </div>
-      <div class="dash-row r-3">
-        <div class="sheet"><h2>Throughput</h2><p class="sub" id="throughput-sub">Cards finished per bucket</p><svg class="viz" id="throughput" role="img" aria-label="Throughput run chart"></svg></div>
-        <div class="sheet"><h2>Lead time distribution</h2><p class="sub">Finished cards by lead time (backlog included)</p><svg class="viz" id="leadhist" role="img" aria-label="Lead time histogram"></svg></div>
-        <div class="sheet"><h2>WIP over time</h2><p class="sub">Cards inside the stages</p><svg class="viz" id="wipline" role="img" aria-label="Work in progress over time"></svg></div>
-      </div>
-    </details>
+    </div>
+    <div class="view" data-view="study-sup" hidden>
+      <div class="sheet"><h2>S_up · starved</h2><p class="sub">Share of staffed seat time in which seats had nothing to pull</p><svg class="viz" id="supline" role="img" aria-label="S_up starved share over time"></svg></div>
+    </div>
+    <div class="view" data-view="study-freeze" hidden>
+      <div class="sheet"><h2>Handoff freeze</h2><p class="sub">Card-hours finished cards waited for a downstream slot, per column</p><svg class="viz" id="freezebars" role="img" aria-label="Handoff freeze per column"></svg></div>
+    </div>
+    <div class="view" data-view="study-dcfd" hidden>
+      <div class="sheet"><h2>D_CFD</h2><p class="sub">Unfinished item-hours, adding up since t = 0</p><svg class="viz" id="dcfdline" role="img" aria-label="D_CFD over time"></svg></div>
+    </div>
   </section>
   <p class="foot">Simulated under stated assumptions · not a judgement of the person.</p>
 </main>

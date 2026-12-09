@@ -55,6 +55,15 @@ export const GLOSSARY = [
     ["Time in column", "Average hours a card spends in one stage, in all states together."],
     ["Cumulative flow (CFD)", "Stacked count of cards per column over time. A band that gets wider means a queue is building up there."],
     ["Little's law", "Avg WIP = throughput × avg cycle time over a whole run. Used here as a check that the numbers fit together."],
+    ["Percentile line colours", "Every chart uses the same four lines: 50 % orange (a coin flip), 70 % olive, 85 % green and solid (the SLE), 95 % teal. Warm = less sure, cool = surer."],
+    ["Throughput histogram", "How many 8-hour blocks finished 0, 1, 2, … cards. A wide spread means delivery is uneven."],
+  ]],
+  ["Forecasting", [
+    ["Monte Carlo forecast", "10,000 random trials that replay this run's throughput so far, block by block. It shows the spread the past allows, not a promise."],
+    ["How many", "How many cards will be finished in the next N blocks of 8 h? Read “85 %: at least 4 cards” as: in 85 % of the trials, 4 or more cards were done."],
+    ["When", "How long until the next N cards are done? Read “85 %: within 40 h” as: in 85 % of the trials they were done within 40 hours."],
+    ["Likelihood", "The share of trials that reached the result. Higher likelihood = later date (When) or fewer cards (How many)."],
+    ["Actual", "The plum line: what really happened later in this simulated run, to compare the forecast with."],
   ]],
   ["Measures of this study", [
     ["S_up · starved", "Share of all seat time in which seats had nothing to pull. High = seats wait for work from upstream."],

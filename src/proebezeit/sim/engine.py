@@ -480,9 +480,11 @@ class Engine:
                     "block_h": self.block_area,
                     "wip": self._in_stages(),
                     "lead_p50": q(leads, 50),
+                    "lead_p70": q(leads, 70),
                     "lead_p85": q(leads, 85),
                     "lead_p95": q(leads, 95),
                     "cycle_p50": q(cycles, 50),
+                    "cycle_p70": q(cycles, 70),
                     "cycle_p85": q(cycles, 85),
                     "cycle_p95": q(cycles, 95),
                     # classic Kanban metrics (means, WIP age, time in column)
@@ -519,6 +521,8 @@ class Engine:
         else:
             self.pending_arrivals = len(self.cards)
             self._schedule(float(self.draws.arrival_e[0]) / cfg.arrival_rate, ("arrive", 0))
+        if self.record:
+            self._frame()  # start state: every card still in the Backlog, nothing pulled yet
         self._dispatch()
         if self.record:
             self._frame()

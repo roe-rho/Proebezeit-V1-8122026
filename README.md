@@ -36,15 +36,16 @@ Interpreter" and pick `.venv`.
 Either way the server starts on http://127.0.0.1:5173 and the browser opens by itself
 (`--no-browser` to skip; if the port is taken, it only opens the browser). In **Board setup** pick a
 preset or build the stages (2–6) with WIP limit, seats and rework chance (**+ Custom stage** adds one
-with your own name and colour), optionally place a demo CV worker. The board stays empty until you
-press ▶ **Play** or **Apply & re-run**. Click a stage name on the board to rename it (the run stays the same)
+with your own name and colour), optionally place a demo CV worker. At the start every card waits in the
+Backlog and the stages are empty; press ▶ **Play** to run it (**+N more** lists every waiting card). Click a stage name on the board to rename it (the run stays the same)
 and a seat (S1, S2, …) to inspect it. The run plays back on the corkboard (play / pause / step /
-1× 5× 20× / scrub); the metric drawers below the board (Flow, Bottlenecks & seats, Distributions) hold
-the charts, the classic Kanban metrics and the three study measures. **Glossary** (or `?`) explains every
+1× 5× 20× / scrub). The analytics menu below the board (Dashboard · Cycle Time · Throughput · WIP · Flow ·
+Forecasting · Study) holds the charts, the classic Kanban metrics, Monte Carlo forecasts (How Many / When)
+and the three study measures. **Glossary** (or `?`) explains every
 term. **Export CSV** gives the run summary, the event timeline, the board topology or the worker time
 table; each chart also has SVG / PNG buttons.
 
-Keys: Space or K play/pause · → step · Esc closes the drawer or menu · Enter runs the form.
+Keys: Space or K play/pause · → step · Esc closes the drawer, panel or menu · Enter runs the form.
 
 ## Checks
 

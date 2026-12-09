@@ -1,0 +1,292 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\newcommand{\h}{\ensuremath{\,\mathrm{h}}}
+\definecolor{okgreen}{HTML}{23642B}
+
+\title{Checking the board lab metrics by hand\\[0.3em]\large A worked example you can rebuild in the app}
+\author{Proebezeit}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{What this is}
+
+The board lab computes every number on the screen inside the simulation engine (Python). This
+document shows how to get the \emph{same} numbers with pencil, paper and a calculator, on a board
+small enough to follow every step. If your hand result and the app agree, the formula in the app
+is doing what it says.
+
+The example is chosen so that all times are whole hours: Manufacturing has fixed work times (no
+randomness in how long a card takes), only the card sizes are drawn from the seed.
+
+\textbf{Rebuild it in the app.} In \emph{Board setup} choose:
+\begin{itemize}[nosep]
+  \item Industry \emph{Manufacturing}, Cards \textbf{5}, Seed \textbf{3}, CV worker seat \emph{None};
+  \item two stages: \emph{Preparation} and \emph{Production/assembly} (remove the other four), each
+        with WIP limit \textbf{1}, \textbf{1} seat and rework back \textbf{0\,\%};
+  \item press \emph{Apply \& re-run}, then \emph{Pause}, drag the event slider fully to the left
+        (the start) and press \emph{Step one event} (the $\triangleright|$ button) to walk through
+        the events one by one.
+\end{itemize}
+The status line should show \texttt{seed 3}. \emph{Export CSV} gives the run summary and the
+timeline to compare with the tables below. The script \texttt{check\_example.py} in this folder
+repeats every calculation of this document and compares it with the engine (it prints
+``all equal'').
+
+\section{The board and what happens}
+
+Cards and their work time per stage (Manufacturing: S = 1\h, M = 2\h, L = 4\h in \emph{each}
+stage). Seat S1 works in Preparation, seat S2 in Production/assembly (``Assembly'' below).
+
+\begin{center}
+\begin{tabular}{ccc}
+\toprule
+Card & Size & Work per stage \\
+\midrule
+\#1 & S & 1\h \\ \#2 & S & 1\h \\ \#3 & L & 4\h \\ \#4 & M & 2\h \\ \#5 & S & 1\h \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+All 5 cards start in the Backlog at $t = 0$ (a \emph{closed batch}). A card moves only when the
+next column has a free place (\emph{pull}); WIP limit 1 means each stage holds one card at a time.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{c X}
+\toprule
+Hour & What happens \\
+\midrule
+0 & Start: all cards in the Backlog. Preparation pulls \#1, S1 starts (1\h). S2 has nothing to do
+    while work exists upstream: \emph{starved}. \\
+1 & \#1 finishes Preparation and moves to Assembly (it is free); S2 starts it (1\h).
+    Preparation pulls \#2; S1 starts (1\h). \\
+2 & \#1 reaches Done. \#2 moves to Assembly (S2, 1\h). Preparation pulls \#3 (L, 4\h). \\
+3 & \#2 reaches Done. Assembly is empty and Preparation is busy until 6: S2 is starved. \\
+6 & \#3 moves to Assembly (S2, 4\h, until 10). Preparation pulls \#4 (M, 2\h). \\
+8 & \#4 finishes Preparation, but Assembly is full: \#4 is in a \emph{handoff freeze},
+    S1 is \emph{held} (keeps the card, cannot start another). \\
+10 & \#3 reaches Done. \#4 moves to Assembly (S2, 2\h). Preparation pulls \#5 (S, 1\h). \\
+11 & \#5 finishes Preparation, Assembly is full until 12: freeze, S1 held. \\
+12 & \#4 reaches Done, \#5 moves to Assembly (S2, 1\h). S1 has \emph{no work left}. \\
+13 & \#5 reaches Done. End of the run: $T = 13\h$ (the \emph{makespan}). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Lead time and cycle time}
+
+For every card $k$: $r_k$ = arrival in the Backlog (0 for all), $e_k$ = entry into the first stage,
+$c_k$ = arrival in Done.
+\[
+  \text{lead time } L_k = c_k - r_k \qquad\qquad \text{cycle time } C_k = c_k - e_k
+\]
+\begin{center}
+\begin{tabular}{cccccccc}
+\toprule
+Card & $r_k$ & $e_k$ & $c_k$ & $L_k$ & $C_k$ & worked $A_k$ & waited $L_k - A_k$\\
+\midrule
+\#1 & 0 & 0 & 2 & 2 & 2 & 2 & 0 \\
+\#2 & 0 & 1 & 3 & 3 & 2 & 2 & 1 \\
+\#3 & 0 & 2 & 10 & 10 & 8 & 8 & 2 \\
+\#4 & 0 & 6 & 12 & 12 & 6 & 4 & 8 \\
+\#5 & 0 & 10 & 13 & 13 & 3 & 2 & 11 \\
+\midrule
+sum & & & & 40 & 21 & 18 & 22 \\
+\bottomrule
+\end{tabular}
+\end{center}
+$A_k$ is the time somebody actually worked on the card (twice its work per stage). Mean cycle
+time $\overline{C} = 21 / 5 = 4.2\h$, mean lead time $40/5 = 8\h$.
+
+\section{Throughput}
+\[
+  \mathit{TH} = \frac{\text{finished cards}}{T} = \frac{5}{13} = 0.3846 \text{ cards per hour}.
+\]
+App: \emph{Dashboard} $\rightarrow$ ``Throughput 0.38 cards/h''.
+
+\section{WIP and average WIP}
+
+WIP $W(t)$ = number of cards inside the stages (not Backlog, not Done). It only changes at events,
+so the average over time is the area under a staircase divided by $T$:
+\[
+  \overline{W} = \frac{1}{T}\sum_j W_j\,\Delta t_j
+\]
+\begin{center}
+\begin{tabular}{lccccccccc}
+\toprule
+interval (h) & 0--1 & 1--2 & 2--3 & 3--6 & 6--8 & 8--10 & 10--11 & 11--12 & 12--13 \\
+$W_j$ & 1 & 2 & 2 & 1 & 2 & 2 & 2 & 2 & 1 \\
+$\Delta t_j$ & 1 & 1 & 1 & 3 & 2 & 2 & 1 & 1 & 1 \\
+$W_j\,\Delta t_j$ & 1 & 2 & 2 & 3 & 4 & 4 & 2 & 2 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Area $= 21$ card-hours, so $\overline{W} = 21 / 13 = 1.6154$ cards.
+
+\section{Little's law check}
+
+Little's law says $\overline{W} = \mathit{TH}\cdot\overline{C}$. Here
+\[
+  \mathit{TH}\cdot\overline{C} = \frac{5}{13}\cdot 4.2 = \frac{21}{13} = 1.6154 = \overline{W}.
+\]
+It fits exactly, because the area under $W(t)$ (21) is the sum of all cycle times (21): every card
+adds one unit of WIP for exactly its cycle time. In the app this is the row \emph{Little's law:
+holds}. If it did not hold, a card would have been counted in the wrong place.
+
+\section{Percentiles (p50, p70, p85, p95)}
+
+``p85 lead time'' = the time that 85\,\% of the finished cards stayed at or below. The app uses
+linear interpolation (the same rule as Excel's \texttt{PERCENTILE.INC} and NumPy). Sort the
+$n$ values $y_{(1)} \le \dots \le y_{(n)}$, then for a share $q$:
+\[
+  h = 1 + (n-1)\,q, \qquad
+  P_q = y_{(\lfloor h\rfloor)} + (h - \lfloor h\rfloor)\,\bigl(y_{(\lfloor h\rfloor+1)} - y_{(\lfloor h\rfloor)}\bigr).
+\]
+Lead times sorted: $2, 3, 10, 12, 13$ ($n = 5$).
+\begin{itemize}[nosep]
+  \item p50: $h = 1 + 4\cdot0.5 = 3$, so $P_{50} = y_{(3)} = 10\h$.
+  \item p85: $h = 1 + 4\cdot0.85 = 4.4$, so $P_{85} = y_{(4)} + 0.4\,(y_{(5)} - y_{(4)}) = 12 + 0.4\cdot1 = 12.4\h$.
+  \item p95: $h = 4.8$, so $P_{95} = 12 + 0.8\cdot 1 = 12.8\h$.
+\end{itemize}
+Cycle times sorted: $2, 2, 3, 6, 8$: p50 $= 3\h$, p85 $= 6 + 0.4\cdot 2 = 6.8\h$,
+p95 $= 6 + 0.8\cdot2 = 7.6\h$, p70: $h = 3.8$, $3 + 0.8\cdot3 = 5.4\h$.
+
+In Excel: \texttt{=PERCENTILE.INC(B2:B6, 0.85)} (German Excel: \texttt{=QUANTIL.INKL(B2:B6;0,85)}) gives the same 12.4.
+
+\section{Flow efficiency}
+\[
+  \mathit{FE} = \frac{\sum_k A_k}{\sum_k L_k} = \frac{18}{40} = 45\,\%.
+\]
+The cards were worked on for 45\,\% of their lead time; the other 55\,\% (22 card-hours) they
+were waiting in the Backlog or frozen.
+
+\section{Time in column}
+
+Card-hours spent in a stage (all states together) divided by the cards that reached it.
+Preparation: worked $1+1+4+2+1 = 9$, frozen $2 + 1 = 3$, together 12 card-hours, 5 cards:
+$12/5 = 2.4\h$. Assembly: $9/5 = 1.8\h$ (no freeze there, it hands straight to Done).
+
+\section{The three study measures}
+
+\paragraph{Handoff freeze $F$.} Card-hours that finished cards waited for a free place downstream:
+\#4 from 8 to 10 (2\h) and \#5 from 11 to 12 (1\h): $F = 3$ card-hours.
+
+\paragraph{$S_{\mathrm{up}}$ (starved).} Seat time with nothing to pull while work still exists
+upstream, divided by all staffed seat time:
+\[
+  S_{\mathrm{up}} = \frac{\text{starved seat-hours}}{\text{seats}\cdot T}
+  = \frac{0 + (1 + 3)}{2 \cdot 13} = \frac{4}{26} = 15.4\,\%.
+\]
+S2 was starved from 0 to 1 and from 3 to 6. S1 was never starved (it was busy 9\h, held 3\h and
+had no work left for 1\h: together 13\h).
+
+\paragraph{$D_{\mathrm{CFD}}$.} The area between the ``arrived'' line (5 cards from $t=0$) and the
+``done'' line of the cumulative flow diagram:
+\[
+  D_{\mathrm{CFD}} = 5\cdot2 + 4\cdot1 + 3\cdot7 + 2\cdot2 + 1\cdot1 = 40 \text{ item-hours}
+\]
+(5 unfinished cards for 2\h, 4 for 1\h, 3 for 7\h, \ldots). For a finished closed batch this is
+always the sum of all lead times: $2+3+10+12+13 = 40$. Second self-check.
+
+\section{Seat speed and effective output}
+
+A seat's speed in a stage is a factor $f$ in milli-units (1000 = base speed). A card's time is
+$\text{base time}\cdot f/1000$, the app shows the \emph{output} $1000/f$.
+\begin{itemize}[nosep]
+  \item Synthetic seat: $f = 1000$, output $1.0\times$; an M card in Preparation takes $2\h$.
+  \item CV seat with 30 months (rule \texttt{mild-v1}, band 24--59 months): $f = 900$, output
+        $1000/900 = 1.11 \approx 1.1\times$; the same M card takes $2 \cdot 0.9 = 1.8\h$.
+  \item CV seat with 1 month (novice): $f = 1250$, output $0.8\times$; the card takes $2.5\h$.
+\end{itemize}
+
+\section{Monte Carlo forecasts, checked exactly}
+
+The \emph{Forecasting} view repeats 10{,}000 random trials. With a tiny history you can list
+\emph{all} possible outcomes by hand instead, and the app's trials must come out the same.
+
+Say the history is three 8-hour blocks with $1, 2, 0$ finished cards.
+
+\paragraph{How many cards in the next 2 blocks?} Each trial picks 2 blocks at random (with
+replacement). All $3 \cdot 3 = 9$ pairs are equally likely:
+\begin{center}
+\begin{tabular}{lccccc}
+\toprule
+cards in 2 blocks & 0 & 1 & 2 & 3 & 4 \\
+number of the 9 pairs & 1 & 2 & 3 & 2 & 1 \\
+chance of \emph{at least} that many & 9/9 & 8/9 = 89\,\% & 6/9 = 67\,\% & 3/9 = 33\,\% & 1/9 = 11\,\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+The value for a likelihood $q$ is the \emph{largest} number of cards that at least $q$ of the
+trials reach: 95\,\% $\rightarrow$ 0 cards, 85\,\% $\rightarrow$ 1, 70\,\% $\rightarrow$ 1
+(67\,\% is not enough for 2), 50\,\% $\rightarrow$ 2 cards.
+
+\paragraph{When will 3 more cards be done?} Count how often 3 cards are reached within $k$ blocks
+($3^k$ equally likely sequences):
+\begin{center}
+\begin{tabular}{lcccccc}
+\toprule
+blocks $k$ & 1 & 2 & 3 & 4 & 5 & 6 \\
+hours & 8 & 16 & 24 & 32 & 40 & 48 \\
+done within $k$ blocks & 0 & 1/3 & 17/27 & 22/27 & 74/81 & 701/729 \\
+as a share & 0\,\% & 33\,\% & 63\,\% & 81\,\% & 91\,\% & 96\,\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+The value for a likelihood $q$ is the \emph{smallest} time that at least $q$ of the trials make:
+50\,\% $\rightarrow$ 24\h, 70\,\% $\rightarrow$ 32\h, 85\,\% $\rightarrow$ 40\h, 95\,\% $\rightarrow$ 48\h.
+More certainty always means a later date (When) or fewer cards (How many).
+
+\textcolor{okgreen}{\textbf{Check:}} the script runs the app's own forecast code with 100{,}000
+trials on this history and gets exactly these eight values.
+
+\section{Reading a comparison verdict}
+
+Between two board setups (``arms'') the study reports the relative difference of a measure and a
+95\,\% interval $[\ell, u]$ from a paired bootstrap; it is too many draws to do by hand, but the
+verdict is easy to check. Example for $D_{\mathrm{CFD}}$ (lower is better), minimum meaningful
+difference $\delta = 5\,\%$:
+\begin{itemize}[nosep]
+  \item baseline mean 2000, arm mean 1880: $\Delta = (1880 - 2000)/2000 = -6\,\%$;
+  \item interval $[-9\,\%, -5.5\,\%]$: the whole interval is below $-5\,\%$ $\rightarrow$ \emph{better};
+  \item interval $[-9\,\%, -3.5\,\%]$: part of it is above $-5\,\%$ $\rightarrow$ \emph{inconclusive};
+  \item interval $[-3\,\%, +2\,\%]$: all of it inside $(-5\,\%, +5\,\%)$ $\rightarrow$ \emph{negligible}.
+\end{itemize}
+
+\section*{Summary: your numbers vs.\ the app}
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+Value & By hand & Where in the app \\
+\midrule
+Makespan $T$ & 13\h & clock at the end \\
+Throughput & 0.385 /h & Dashboard \\
+Average WIP & 1.62 & Dashboard, Kanban metrics \\
+Mean cycle time & 4.2\h & Kanban metrics \\
+Lead p50 / p85 / p95 & 10 / 12.4 / 12.8\h & Kanban metrics, Cycle Time $\rightarrow$ Histogram \\
+Cycle p50 / p85 / p95 & 3 / 6.8 / 7.6\h & Kanban metrics, Scatter Plot lines \\
+Flow efficiency & 45\,\% & Dashboard, Flow $\rightarrow$ Flow Efficiency \\
+Time in column & 2.4 / 1.8\h & Dashboard, Time in column \\
+Handoff freeze & 3 card-h & Study $\rightarrow$ Handoff freeze \\
+$S_{\mathrm{up}}$ & 15.4\,\% & Study $\rightarrow$ S\_up \\
+$D_{\mathrm{CFD}}$ & 40 item-h & Study $\rightarrow$ D\_CFD \\
+Little's law & $21/13 = 21/13$ & Kanban metrics: ``holds'' \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

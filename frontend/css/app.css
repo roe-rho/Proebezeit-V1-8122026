@@ -207,8 +207,8 @@ svg.cfd text{font:400 11px var(--font-mono);fill:var(--ink-muted)}
 
 /* ---------- highlighter-pen column names (DESIGN.md §6: uneven edges, multiply, -0.6°) */
 .strip h2{color:var(--ink)!important}
-.hl{position:relative;z-index:0;padding:0 3px}
-.hl::before{content:"";position:absolute;z-index:-1;left:-2px;right:-3px;top:18%;bottom:6%;background:var(--pen-s,transparent);mix-blend-mode:multiply;transform:rotate(-.6deg);border-radius:2px 5px 3px 6px;
+.hl{position:relative;z-index:0;padding:0 1px}
+.hl::before{content:"";position:absolute;z-index:-1;left:0;right:0;top:34%;bottom:4%;background:var(--pen-s,transparent);mix-blend-mode:multiply;border-radius:1px 3px 2px 3px;
   clip-path:polygon(1% 14%,9% 6%,31% 10%,52% 3%,74% 9%,93% 4%,100% 18%,98% 47%,100% 82%,90% 96%,67% 91%,44% 98%,21% 92%,4% 97%,0% 70%,2% 40%)}
 .pen-dev{--pen-s:var(--pen-dev-s)}.pen-qa{--pen-s:var(--pen-qa-s)}.pen-ops{--pen-s:var(--pen-ops-s)}
 .pen-design{--pen-s:var(--pen-design-s)}.pen-edu{--pen-s:var(--pen-edu-s)}.pen-mfg{--pen-s:var(--pen-mfg-s)}
@@ -230,7 +230,8 @@ svg.cfd text{font:400 11px var(--font-mono);fill:var(--ink-muted)}
 svg.viz{display:block;width:100%;overflow:visible}
 svg.viz text.tick{font:400 11px var(--font-mono);fill:var(--ink-muted);font-variant-numeric:tabular-nums}
 svg.viz text.tick.unit{fill:var(--ink-muted)}
-svg.viz text.label{font:500 11px var(--font-sans);fill:var(--ink)}
+svg.viz text.label{font:500 11px var(--font-sans)}
+svg.viz text.label:not([fill]){fill:var(--ink)}
 svg.viz text.cell{font:500 11px var(--font-mono);font-variant-numeric:tabular-nums;pointer-events:none}
 svg.viz .mark{cursor:default}
 svg.viz .mark:hover circle:last-child,svg.viz .mark:hover rect:last-of-type{filter:brightness(1.12)}
@@ -304,17 +305,30 @@ table.stages tr.warn input[type="number"]{border-color:var(--amber-ink)}
 .sp-why{font-size:12px;margin:0}
 .sp-why .muted{color:var(--ink-muted)}
 
-/* ---------- metric drawers */
-.dash-bar{display:flex;justify-content:flex-end;margin-bottom:-12px}
-.fold{display:flex;flex-direction:column}
-.fold>summary{display:flex;align-items:baseline;gap:12px;padding:12px 4px;list-style:none;cursor:pointer;border-bottom:1px solid var(--ink)}
-.fold>summary::-webkit-details-marker{display:none}
-.fold>summary h2{margin:0;font:600 20px/1.2 var(--font-display)}
-.fold>summary .chev{width:14px;height:14px;stroke:var(--ink);fill:none;stroke-width:2;align-self:center}
-.fold[open]>summary .chev{transform:rotate(90deg)}
-.fold>summary .sum{margin-left:auto;font:500 12px var(--font-mono);color:var(--ink-muted);font-variant-numeric:tabular-nums}
-.fold>summary:focus-visible{outline:2px solid var(--plum);outline-offset:2px}
-.fold[open]>*:not(summary){margin-top:24px}
+/* ---------- analytics menu (Businessmap-style: one bar, dropdown groups, one view at a time) */
+.an-nav{display:flex;align-items:center;gap:16px;border-bottom:1px solid var(--line);position:relative;z-index:5}
+.an-bar{display:flex;gap:4px;list-style:none;margin:0;padding:0}
+.an-bar>li{position:relative}
+.an-top{display:inline-flex;align-items:center;gap:4px;height:44px;padding:0 12px;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;
+  font:600 14px var(--font-sans);color:var(--ink);cursor:pointer;transition:color var(--dur-fast),border-color var(--dur-fast)}
+.an-top:hover{color:var(--plum)}
+.an-top.active{color:var(--plum);border-bottom-color:var(--plum)}
+.an-top:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:2px}
+.an-top .dn{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2}
+.an-top[aria-expanded="true"] .dn{transform:rotate(180deg)}
+.an-menu{position:absolute;left:0;top:100%;min-width:180px;margin:4px 0 0;padding:6px 0;list-style:none;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 2px 8px rgba(40,30,20,.10)}
+.an-menu button{display:block;width:100%;padding:9px 16px;background:none;border:0;text-align:left;font:500 14px var(--font-sans);color:var(--ink);cursor:pointer;white-space:nowrap}
+.an-menu button:hover,.an-menu button:focus-visible{background:var(--desk);outline:none}
+.an-menu button[aria-current="true"]{color:var(--plum);font-weight:600}
+.an-now{margin:0 0 0 auto;font:500 12px var(--font-mono);color:var(--ink-muted);font-variant-numeric:tabular-nums}
+.view{display:flex;flex-direction:column;gap:24px}
+.view[hidden]{display:none}
+.fc-in{display:inline-flex;align-items:center;gap:6px;font:500 13px var(--font-sans);color:var(--ink-muted)}
+.fc-in input{width:64px;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:#fff;font:500 13px var(--font-mono)}
+.fc-msg{font-size:13px;color:var(--ink);margin:4px 0 8px;max-width:90ch}
+.fc-table{margin-top:12px}
+.pct-sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--c)}
+@media (max-width:900px){.an-bar{flex-wrap:wrap}.an-now{width:100%;margin:0 0 6px}}
 .viz-tools{display:flex;justify-content:flex-end;gap:6px;margin-top:8px}
 .mini-btn{height:24px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink-muted);font:500 11px var(--font-mono);cursor:pointer}
 .mini-btn:hover{color:var(--ink);border-color:var(--ink-muted)}
@@ -354,3 +368,14 @@ table.kanban td.note{color:var(--ink-muted);font-size:12px}
 .idle-msg{color:var(--ink-muted);font-size:13px;margin:8px 0}
 .mini-btn[disabled]{opacity:.4;cursor:default}
 .strip h2 .rename[disabled]{cursor:default}
+
+/* ---------- full card list in the side drawer (+N more) */
+.card-list{list-style:none;margin:8px 0 0;padding:0}
+.card-list li{border-bottom:1px solid var(--line)}
+.card-list button{display:grid;grid-template-columns:44px 1fr 22px;column-gap:8px;width:100%;padding:8px 4px;background:none;border:0;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.card-list button:hover{background:var(--paper-2,#f3efe6)}
+.card-list button:focus-visible{outline:2px solid var(--plum);outline-offset:-2px}
+.card-list .id{color:var(--ink-muted)}
+.card-list .size{justify-self:end;font-size:11px;border:1px solid var(--line);padding:0 4px;border-radius:2px;height:18px;line-height:16px}
+.card-list .note{grid-column:2/4;color:var(--ink-muted);font-size:12px}
+.sheet-head .fc-in{margin-left:auto}

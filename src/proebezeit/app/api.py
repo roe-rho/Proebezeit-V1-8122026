@@ -15,12 +15,13 @@ from flask import Blueprint, Response, jsonify, request
 from pydantic import ValidationError
 
 from proebezeit.app.presets import presets
-from proebezeit.app.schemas import BoardRunRequest, RenameRequest
+from proebezeit.app.schemas import BoardRunRequest, ForecastQuery, RenameRequest
 from proebezeit.data import tables
 from proebezeit.experiments.csv_sink import table_csv
 from proebezeit.experiments.profiles import demo_worker
 from proebezeit.experiments.rotation import cv_seat, place
 from proebezeit.models.sim import BoardConfig, StageConfig
+from proebezeit.sim import forecast as fc
 from proebezeit.sim.engine import RunResult, run_board
 from proebezeit.sim.playback import compact_all, series
 from proebezeit.sim.scenarios import SCENARIOS
@@ -193,6 +194,49 @@ def rename_stages(run_id: str) -> Any:
             return _error("E_VALIDATION", "unknown stage id")
         names.update(req.names)
         return jsonify({"names": dict(names)})
+
+
+FORECAST_BLOCK_H = 8.0  # one block of history = 8 simulated hours (a working day)
+
+
+@bp.get("/board/runs/<run_id>/forecast")
+def run_forecast(run_id: str) -> Any:
+    """Monte Carlo from the throughput up to frame ``frame``; also returns what really happened
+    in this simulated run afterwards, so the spread can be compared with the outcome."""
+    run = _get_run(run_id)
+    if run is None:
+        return _error("E_NOT_FOUND", "unknown run", 404)
+    try:
+        q = ForecastQuery.model_validate(dict(request.args))
+    except ValidationError as e:
+        return _error("E_VALIDATION", "; ".join(err["msg"] for err in e.errors()))
+    frames = run["frames"]
+    if q.frame >= len(frames):
+        return _error("E_VALIDATION", "frame out of range")
+    now = float(frames[q.frame]["t"])
+    result: RunResult = run["result"]
+    finished = sorted(float(c["done_t"]) for c in result.cards if c["done_t"] is not None)
+    done_now = sum(1 for t in finished if t <= now + 1e-9)
+    history = fc.history_blocks([t for t in finished if t <= now + 1e-9], now, FORECAST_BLOCK_H)
+    seed = int(run["req"].seed)
+    actual: float | None
+    if q.mode == "when":
+        assert q.items is not None
+        f = fc.when(history, FORECAST_BLOCK_H, q.items, seed, q.frame)
+        k = done_now + q.items  # the k-th finished card ends the forecast
+        actual = finished[k - 1] - now if k <= len(finished) else None
+    else:
+        assert q.blocks is not None
+        f = fc.how_many(history, FORECAST_BLOCK_H, q.blocks, seed, q.frame)
+        end = now + q.blocks * FORECAST_BLOCK_H
+        actual = float(sum(1 for t in finished if now + 1e-9 < t <= end + 1e-9))
+    return jsonify({
+        "mode": f.mode, "ok": f.ok, "reason": f.reason, "now_h": now, "done_now": done_now,
+        "remaining": len(result.cards) - done_now, "block_h": f.block_h, "history": list(f.history),
+        "trials": f.trials, "values": {str(k): None if math.isinf(v) else v for k, v in f.values.items()},
+        "histogram": [list(x) for x in f.histogram], "not_reached": f.not_reached,
+        "items": q.items, "blocks": q.blocks, "actual": actual,
+    })  # fmt: skip
 
 
 @bp.get("/board/runs/<run_id>/csv")

@@ -77,6 +77,23 @@ class BoardRunRequest(Strict):
         return self
 
 
+class ForecastQuery(Strict):
+    """Query of GET /board/runs/<id>/forecast (all values arrive as strings and are converted)."""
+
+    frame: int = Field(ge=0)
+    mode: Literal["when", "how_many"]
+    items: int | None = Field(default=None, ge=1, le=200)  # When: cards still to finish
+    blocks: int | None = Field(default=None, ge=1, le=60)  # How many: blocks of 8 h ahead
+
+    @model_validator(mode="after")
+    def _needs(self) -> ForecastQuery:
+        if self.mode == "when" and self.items is None:
+            raise ValueError("When needs items")
+        if self.mode == "how_many" and self.blocks is None:
+            raise ValueError("How many needs blocks")
+        return self
+
+
 class RenameRequest(Strict):
     names: dict[str, str] = Field(min_length=1, max_length=6)
 

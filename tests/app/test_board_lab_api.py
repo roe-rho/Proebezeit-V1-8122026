@@ -278,3 +278,45 @@ def test_custom_stage(client: FlaskClient) -> None:
         )
         r = client.post("/api/board/runs", json={**BODY, "stages": stages}, base_url=BASE)
         assert r.status_code == 400
+
+
+def test_forecast_endpoint(client: FlaskClient) -> None:
+    j = client.post("/api/board/runs", json=BODY, base_url=BASE).get_json()
+    url = f"/api/board/runs/{j['run_id']}/forecast"
+    mid = len(j["frames"]) // 2
+    w = client.get(url, query_string={"frame": mid, "mode": "when", "items": 5}, base_url=BASE)
+    assert w.status_code == 200
+    wj = w.get_json()
+    assert wj["ok"] and wj["block_h"] == 8.0 and set(wj["values"]) == {"50", "70", "85", "95"}
+    assert wj["actual"] is not None and wj["actual"] > 0  # what really happened afterwards
+    again = client.get(url, query_string={"frame": mid, "mode": "when", "items": 5}, base_url=BASE)
+    assert again.get_json() == wj  # same run + frame -> same forecast
+    m = client.get(url, query_string={"frame": mid, "mode": "how_many", "blocks": 2},
+                   base_url=BASE).get_json()  # fmt: skip
+    assert m["ok"] and m["actual"] >= 0
+    early = client.get(url, query_string={"frame": 0, "mode": "how_many", "blocks": 2},
+                       base_url=BASE).get_json()  # fmt: skip
+    assert not early["ok"] and "history" in early["reason"]
+    for bad in ({"frame": mid, "mode": "when"}, {"frame": mid, "mode": "x", "items": 1},
+                {"frame": 10**6, "mode": "when", "items": 1}, {"frame": mid, "mode": "when", "items": 1, "evil": 1}):  # fmt: skip
+        assert client.get(url, query_string=bad, base_url=BASE).status_code == 400
+
+
+def test_backlog_ranges_list_every_waiting_card(client: FlaskClient) -> None:
+    j = client.post("/api/board/runs", json=BODY, base_url=BASE).get_json()
+    first = j["frames"][0]["backlog"]
+    assert first["n"] == j["cards"] and first["ranges"] == [[1, j["cards"]]]
+    for f in j["frames"]:
+        ids = [i for a, b in f["backlog"]["ranges"] for i in range(a, b + 1)]
+        assert len(ids) == f["backlog"]["n"]
+
+
+def test_default_demo_months_allow_swarming(client: FlaskClient) -> None:
+    stages = [{**s, "demo_months": 12} for s in BODY["stages"]]
+    body = {**BODY, "stages": stages, "cv_stage": "st_1", "swarming": True}
+    swarmed = 0
+    for seed in range(5):
+        j = client.post("/api/board/runs", json={**body, "seed": seed}, base_url=BASE).get_json()
+        assert j["cv"]["swarm_to"] == ["st_2"]
+        swarmed += any(w["state"] == "swarming" for f in j["frames"] for w in f["workers"])
+    assert swarmed >= 1

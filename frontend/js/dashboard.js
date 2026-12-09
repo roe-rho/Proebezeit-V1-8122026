@@ -10,8 +10,20 @@ import { fmt1, fmt2, pct, int } from "./format.js";
 const STATE_LABEL = { queue: "Waiting", active: "Working", freeze: "Freeze", blocked: "Blocked" };
 const WORKER_STATES = [["busy", "Busy"], ["swarming", "Swarming"], ["held", "Held"],
   ["wip_capped", "WIP cap"], ["starved", "Starved"], ["no_work_left", "No work"]];
-const FOLDS = { flow: ["cfd"], bottle: ["stageHeat", "workerHeat", "supLine", "freezeBars", "dcfdLine"],
-  dist: ["scatter", "aging", "throughput", "leadHist", "wipLine"] };
+// Analytics views (Businessmap-style menu, DECISION_LOG B20): view -> charts drawn in it. Only the
+// visible view is drawn, so no chart is ever measured at 0 px width.
+export const VIEWS = {
+  dashboard: [], "cycle-scatter": ["scatter"], "cycle-hist": ["cycleHist", "leadHist"], "cycle-heat": ["stageHeat"],
+  "tp-run": ["throughput"], "tp-hist": ["tpHist"], "wip-aging": ["aging"], "wip-run": ["wipLine"],
+  "flow-cfd": ["cfd"], "flow-eff": ["effLine"], "flow-seats": ["workerHeat"],
+  "fc-howmany": ["forecastHowMany"], "fc-when": ["forecastWhen"],
+  "study-sup": ["supLine"], "study-freeze": ["freezeBars"], "study-dcfd": ["dcfdLine"],
+};
+// Percentile / likelihood lines (50 / 70 / 85 / 95 %): warm = less sure, cool = surer. All four are
+// DESIGN.md pen inks; 85 % is the SLE and drawn solid, the others dashed.
+export const PCT = [[50, "#8A4A0E"], [70, "#6E5A00"], [85, "#23642B"], [95, "#1D5E58"]];
+const PCT_COLOR = Object.fromEntries(PCT);
+const H_MAIN = 320; // chart height in a single view
 
 // keep stacked line labels at least `gap` px apart (top to bottom)
 function dodge(ys, gap = 13) {
@@ -38,8 +50,11 @@ function seriesIndex(run, tx) {
 }
 
 export class Dashboard {
-  constructor() {
+  constructor({ forecast } = {}) {
     this.run = null;
+    this.view = "dashboard";
+    this.fetchForecast = forecast; // (query) => Promise of the server's forecast JSON
+    this.fcCache = new Map();
     // SVG / PNG export per chart (title comes from the sheet heading)
     for (const svg of document.querySelectorAll("svg.viz")) {
       const sheet = svg.closest(".sheet");
@@ -71,47 +86,40 @@ export class Dashboard {
     const counts = new Array(this.nBuckets).fill(0);
     for (const c of done) counts[Math.min(this.nBuckets - 1, Math.floor(c.done_t / this.bucket))]++;
     this.maxBucket = Math.max(1, ...counts);
+    this.maxBucketDays = Math.max(1, ...Object.values(counts.reduce((a, v) => ({ ...a, [v]: (a[v] || 0) + 1 }), {})));
     this.leadBin = nice(this.maxLead, 12).step;
     const lc = {};
     for (const c of done) { const b = Math.floor(c.lead / this.leadBin); lc[b] = (lc[b] || 0) + 1; }
     this.maxLeadCount = Math.max(1, ...Object.values(lc));
+    this.cycleBin = nice(this.maxCycle, 12).step;
+    const cc = {};
+    for (const c of done) { const b = Math.floor(c.cycle / this.cycleBin); cc[b] = (cc[b] || 0) + 1; }
+    this.maxCycleCount = Math.max(1, ...Object.values(cc));
+    this.fcCache.clear();
     let maxAge = 1;
     for (const f of run.frames) for (const list of Object.values(f.cols)) for (const c of list) maxAge = Math.max(maxAge, c.age || 0);
     this.maxAge = Math.max(maxAge, this.maxCycle);
   }
 
-  // before the first run: empty charts and a short note instead of zeros
-  idle() {
-    const note = "Not started";
-    for (const id of ["sum-flow", "sum-bottle", "sum-dist"]) $(id).textContent = note;
-    const msg = (id) => $(id).replaceChildren(h("p", { class: "idle-msg", text: "Numbers appear once the simulation runs." }));
-    msg("figs");
-    msg("figs-study");
-    for (const svg of document.querySelectorAll("svg.viz")) {
-      svg.replaceChildren();
-      svg.removeAttribute("viewBox");
-      svg.setAttribute("height", "0");
-    }
-    for (const id of ["cfd-legend", "scatter-legend", "aging-legend", "heat-stage-key", "heat-worker-key"]) $(id).replaceChildren();
-    for (const id of ["kanban", "timecol"]) $(id).tBodies[0].replaceChildren(h("tr", {}, h("td", { colspan: "4", class: "idle-msg", text: "Numbers appear once the simulation runs." })));
-    for (const b of document.querySelectorAll(".viz-tools button")) b.disabled = true;
+  setView(view) {
+    this.view = VIEWS[view] ? view : "dashboard";
+    if (this.run && this.i !== undefined) this.render(this.i);
   }
 
   render(i) {
-    for (const b of document.querySelectorAll(".viz-tools button")) b.disabled = false;
     const run = this.run;
     if (!run) return;
+    this.i = i;
     const f = run.frames[i];
     this.f = f;
     this.now = f.t;
-    this.figures(f);
-    this.summaries(f.metrics);
-    if ($("fold-flow").open) this.kanbanTables(f);
-    // charts are drawn only inside open drawers, so their width is never measured as 0 px
-    for (const [key, charts] of Object.entries(FOLDS)) {
-      if (!$(`fold-${key}`).open) continue;
-      for (const name of charts) this[name]();
+    const m = f.metrics;
+    $("an-now").textContent = `hour ${fmt1(f.t)} · ${m.done} of ${run.cards} done · WIP ${m.wip}`;
+    if (this.view === "dashboard") {
+      this.figures(f);
+      this.kanbanTables(f);
     }
+    for (const name of VIEWS[this.view]) this[name]();
   }
 
   kanbanTables(f) {
@@ -142,12 +150,6 @@ export class Dashboard {
       h("td", { class: "r num", text: `${f.wip[c.id][0]} / ${f.wip[c.id][1]}` }))));
   }
 
-  summaries(m) {
-    $("sum-flow").textContent = `${fmt2(m.throughput_per_h)}/h · p85 ${fmt1(m.lead_p85)} h · eff ${pct(m.flow_eff)}% · WIP ${m.wip} (avg ${fmt1(m.avg_wip)})`;
-    $("sum-bottle").textContent = `S_up ${pct(m.s_up)}% · freeze ${fmt1(m.freeze_h)} card-h · D_CFD ${int(m.d_cfd)}`;
-    $("sum-dist").textContent = `${m.done}/${this.run.cards} done · rework ${m.rework} · lead p85 ${fmt1(m.lead_p85)} h`;
-  }
-
   // ---------------------------------------------------------------- figures
   figures(f) {
     const m = f.metrics;
@@ -171,7 +173,7 @@ export class Dashboard {
   // ---------------------------------------------------------------- CFD (stacked, smooth)
   cfd() {
     const run = this.run, f = this.f, now = this.now;
-    const p = new Plot($("cfd"), { height: 240, right: 96 });
+    const p = new Plot($("cfd"), { height: H_MAIN + 40, right: 96 });
     const N = p.yAxis(run.cards);
     const X = p.xAxisTime(this.T);
     const sx = p.sx(X), sy = p.sy(N);
@@ -226,11 +228,11 @@ export class Dashboard {
   // ---------------------------------------------------------------- cycle time scatterplot
   scatter() {
     const run = this.run, m = this.f.metrics, now = this.now;
-    const p = new Plot($("scatter"), { height: 220, right: 56 });
+    const p = new Plot($("scatter"), { height: H_MAIN + 40, right: 96 });
     const Y = p.yAxis(this.maxCycle);
     const X = p.xAxisTime(this.T);
     const sx = p.sx(X), sy = p.sy(Y);
-    this.pctLines(p, sy, m, [["cycle_p50", "50%"], ["cycle_p85", "85%"], ["cycle_p95", "95%"]]);
+    this.pctLines(p, sy, m, "cycle");
     const done = run.card_records.filter((c) => c.done_t !== null && c.done_t <= now + 1e-9);
     const hasCv = run.card_records.some((c) => c.cv);
     for (const c of done) {
@@ -248,11 +250,11 @@ export class Dashboard {
   // ---------------------------------------------------------------- WIP aging
   aging() {
     const run = this.run, f = this.f, m = f.metrics;
-    const p = new Plot($("aging"), { height: 220, right: 56 });
+    const p = new Plot($("aging"), { height: H_MAIN + 40, right: 96 });
     const Y = p.yAxis(this.maxAge);
     const sy = p.sy(Y);
     const n = run.columns.length, bw = (p.x1 - p.x0) / n;
-    this.pctLines(p, sy, m, [["cycle_p50", "50%"], ["cycle_p85", "85%"]]);
+    this.pctLines(p, sy, m, "cycle");
     if (m.wip === 0) {
       const atEnd = this.f === run.frames[run.frames.length - 1];
       p.add(s("text", { x: (p.x0 + p.x1) / 2, y: (p.y0 + p.y1) / 2, "text-anchor": "middle", class: "label empty",
@@ -279,12 +281,26 @@ export class Dashboard {
   }
 
   // horizontal percentile lines with right-edge labels that never overlap
-  pctLines(p, sy, m, keys) {
-    const ks = keys.filter(([k]) => m[k] !== null);
-    const ys = dodge(ks.map(([k]) => sy(m[k]) + 3.5));
-    ks.forEach(([k, label], j) => {
-      p.add(s("line", { x1: p.x0, x2: p.x1, y1: sy(m[k]), y2: sy(m[k]), stroke: C.muted, "stroke-width": 1, "stroke-opacity": ".55" }));
-      p.add(s("text", { x: p.x1 + 4, y: ys[j], class: "label", text: `${label} ${fmt1(m[k])}` }));
+  pctLines(p, sy, m, prefix) {
+    const ks = PCT.filter(([q]) => m[`${prefix}_p${q}`] !== null && m[`${prefix}_p${q}`] !== undefined);
+    const ys = dodge(ks.map(([q]) => sy(m[`${prefix}_p${q}`]) + 3.5));
+    ks.forEach(([q, color], j) => {
+      const v = m[`${prefix}_p${q}`];
+      p.add(s("line", { x1: p.x0, x2: p.x1, y1: sy(v), y2: sy(v), stroke: color, "stroke-width": q === 85 ? 2 : 1.25,
+        "stroke-dasharray": q === 85 ? null : "5 4" }));
+      p.add(s("text", { x: p.x1 + 4, y: ys[j], class: "label", fill: color, text: `${q}%${q === 85 ? " SLE" : ""} ${fmt1(v)} h` }));
+    });
+  }
+
+  // vertical percentile lines on a histogram, labels stacked at the top
+  pctMarks(p, sxv, m, prefix) {
+    PCT.forEach(([q, color], j) => {
+      const v = m[`${prefix}_p${q}`];
+      if (v === null || v === undefined) return;
+      const x = sxv(v), right = x > (p.x0 + p.x1) / 2;
+      p.add(s("line", { x1: x, x2: x, y1: p.y1, y2: p.y0, stroke: color, "stroke-width": q === 85 ? 2 : 1.25, "stroke-dasharray": q === 85 ? null : "5 4" }));
+      p.add(s("text", { x: right ? x - 4 : x + 4, y: p.y1 + 9 + j * 14, "text-anchor": right ? "end" : "start", class: "label halo", fill: color,
+        text: `${q}%${q === 85 ? " SLE" : ""} ${fmt1(v)} h` }));
     });
   }
 
@@ -293,7 +309,7 @@ export class Dashboard {
     const run = this.run, now = this.now, B = this.bucket;
     const counts = new Array(this.nBuckets).fill(0);
     for (const c of run.card_records) if (c.done_t !== null && c.done_t <= now + 1e-9) counts[Math.min(this.nBuckets - 1, Math.floor(c.done_t / B))]++;
-    const p = new Plot($("throughput"), { height: 180 });
+    const p = new Plot($("throughput"), { height: H_MAIN, right: 96 });
     const Y = p.yAxis(this.maxBucket, undefined, 3);
     const sy = p.sy(Y);
     const slot = (p.x1 - p.x0) / this.nBuckets, w = Math.min(24, slot - 2);
@@ -309,40 +325,71 @@ export class Dashboard {
     for (let k = 0; k <= this.nBuckets; k += Math.max(1, Math.ceil(this.nBuckets / 6))) {
       p.add(s("text", { x: p.x0 + slot * k, y: p.y0 + 16, "text-anchor": k ? "middle" : "start", class: "tick", text: k ? `${k * B} h` : "0" }));
     }
-    $("throughput-sub").textContent = `Cards finished per ${B} h`;
+    const avg = this.f.metrics.throughput_per_h * B; // engine throughput, shown per block
+    if (this.f.metrics.done > 0) {
+      p.add(s("line", { x1: p.x0, x2: p.x1, y1: sy(avg), y2: sy(avg), stroke: C.doneLine, "stroke-width": 2, "stroke-dasharray": "6 4" }));
+      p.add(s("text", { x: p.x1 + 4, y: sy(avg) + 3.5, class: "label", fill: C.doneLine, text: `avg ${fmt1(avg)}` }));
+    }
+    legend($("throughput-legend"), [["Cards finished in the block", C.series, "box"], [`Average so far (throughput × ${B} h)`, C.doneLine, "line"]]);
+    $("throughput-sub").textContent = `Cards finished per ${B} h block, up to now`;
   }
 
-  // ---------------------------------------------------------------- lead time histogram
-  leadHist() {
-    const run = this.run, now = this.now, m = this.f.metrics, W = this.leadBin;
-    const nb = Math.ceil(this.maxLead / W) + 1;
+  // ---------------------------------------------------------------- cycle / lead time histograms
+  hist(id, key, W, maxCount, maxVal, prefix, what) {
+    const run = this.run, now = this.now, m = this.f.metrics;
+    const nb = Math.ceil(maxVal / W) + 1;
     const counts = new Array(nb).fill(0);
-    for (const c of run.card_records) if (c.done_t !== null && c.done_t <= now + 1e-9) counts[Math.floor(c.lead / W)]++;
-    const p = new Plot($("leadhist"), { height: 180 });
-    const Y = p.yAxis(this.maxLeadCount, undefined, 3);
+    for (const c of run.card_records) if (c.done_t !== null && c.done_t <= now + 1e-9) counts[Math.floor(c[key] / W)]++;
+    const p = new Plot($(id), { height: H_MAIN - 20 });
+    const Y = p.yAxis(maxCount, undefined, 3);
     const sy = p.sy(Y), sxv = p.sx(nb * W);
-    const slot = (p.x1 - p.x0) / nb, w = Math.min(24, slot - 2);
+    const slot = (p.x1 - p.x0) / nb, w = Math.min(28, slot - 2);
     counts.forEach((v, k) => {
       if (!v) return;
       const g = s("g", { class: "mark" });
       g.append(s("rect", { x: p.x0 + slot * k, y: p.y1, width: slot, height: p.y0 - p.y1, fill: "transparent" }), column(p.x0 + slot * k + (slot - w) / 2, p.y0, w, p.y0 - sy(v), C.series));
-      g.addEventListener("pointermove", (ev) => showTip(ev, [[String(v), "cards"]], `lead ${fmt1(k * W)}–${fmt1((k + 1) * W)} h`));
+      g.addEventListener("pointermove", (ev) => showTip(ev, [[String(v), "cards"]], `${what} ${fmt1(k * W)}–${fmt1((k + 1) * W)} h`));
       g.addEventListener("pointerleave", hideTip);
       p.add(g);
     });
-    [["lead_p50", "50%"], ["lead_p85", "85%"], ["lead_p95", "95%"]].forEach(([k, label], j) => {
-      if (m[k] === null) return;
-      const x = sxv(m[k]), right = x > (p.x0 + p.x1) / 2;
-      p.add(s("line", { x1: x, x2: x, y1: p.y1, y2: p.y0, stroke: C.muted, "stroke-width": 1, "stroke-opacity": ".6" }));
-      p.add(s("text", { x: right ? x - 4 : x + 4, y: p.y1 + 9 + j * 14, "text-anchor": right ? "end" : "start", class: "label halo", text: `${label} ${fmt1(m[k])} h` }));
+    this.pctMarks(p, sxv, m, prefix);
+    for (let k = 0; k <= nb; k += Math.max(1, Math.ceil(nb / 8))) p.add(s("text", { x: p.x0 + slot * k, y: p.y0 + 16, "text-anchor": k ? "middle" : "start", class: "tick", text: k ? `${fmtNum(k * W)} h` : "0" }));
+  }
+
+  cycleHist() { this.hist("cyclehist", "cycle", this.cycleBin, this.maxCycleCount, this.maxCycle, "cycle", "cycle time"); }
+  leadHist() { this.hist("leadhist", "lead", this.leadBin, this.maxLeadCount, this.maxLead, "lead", "lead time"); }
+
+  // ---------------------------------------------------------------- throughput histogram
+  tpHist() {
+    const run = this.run, now = this.now, B = this.bucket;
+    const full = Math.floor(now / B + 1e-9); // complete blocks only
+    const per = new Array(full).fill(0);
+    for (const c of run.card_records) if (c.done_t !== null && c.done_t <= now + 1e-9) { const k = Math.floor(c.done_t / B); if (k < full) per[k]++; }
+    const maxV = Math.max(3, ...per, this.maxBucket);
+    const counts = new Array(maxV + 1).fill(0);
+    for (const v of per) counts[v]++;
+    const p = new Plot($("tphist"), { height: H_MAIN });
+    const Y = p.yAxis(this.maxBucketDays, undefined, 3);
+    const sy = p.sy(Y);
+    const slot = (p.x1 - p.x0) / counts.length, w = Math.min(40, slot - 4);
+    counts.forEach((v, k) => {
+      p.add(s("text", { x: p.x0 + slot * (k + 0.5), y: p.y0 + 16, "text-anchor": "middle", class: "tick", text: String(k) }));
+      if (!v) return;
+      const g = s("g", { class: "mark" });
+      g.append(s("rect", { x: p.x0 + slot * k, y: p.y1, width: slot, height: p.y0 - p.y1, fill: "transparent" }), column(p.x0 + slot * k + (slot - w) / 2, p.y0, w, p.y0 - sy(v), C.series));
+      g.addEventListener("pointermove", (ev) => showTip(ev, [[String(v), `blocks (${full ? Math.round((v / full) * 100) : 0} % of ${full})`]], `${k} card${k === 1 ? "" : "s"} finished in a ${B} h block`));
+      g.addEventListener("pointerleave", hideTip);
+      p.add(g);
     });
-    for (let k = 0; k <= nb; k += Math.max(1, Math.ceil(nb / 6))) p.add(s("text", { x: p.x0 + slot * k, y: p.y0 + 16, "text-anchor": k ? "middle" : "start", class: "tick", text: k ? `${fmtNum(k * W)} h` : "0" }));
+    $("tphist-sub").textContent = full
+      ? `How many of the ${full} complete ${B} h blocks so far finished 0, 1, 2, … cards (x = cards per block, y = number of blocks)`
+      : `No complete ${B} h block yet`;
   }
 
   // ---------------------------------------------------------------- generic live line
   line(id, key, max, fmt, liveValue, label, area = false) {
     const run = this.run, now = this.now;
-    const p = new Plot($(id), { height: 180 });
+    const p = new Plot($(id), { height: H_MAIN });
     const Y = p.yAxis(max, fmt, 3);
     const X = p.xAxisTime(this.T);
     const sx = p.sx(X), sy = p.sy(Y);
@@ -359,9 +406,105 @@ export class Dashboard {
     });
   }
 
+  effLine() { this.line("effline", "flow_eff", 1, (v) => `${Math.round(v * 100)}%`, this.f.metrics.flow_eff, "flow efficiency so far"); }
   wipLine() { this.line("wipline", "wip", this.maxWip, (v) => String(Math.round(v)), this.f.metrics.wip, "cards in progress"); }
   supLine() { this.line("supline", "s_up", this.maxSup, (v) => `${(v * 100).toFixed(0)}%`, this.f.metrics.s_up, "S_up · starved so far"); }
   dcfdLine() { this.line("dcfdline", "d_cfd", this.maxDcfd, (v) => fmtNum(v), this.f.metrics.d_cfd, "item-hours", true); }
+
+  // ---------------------------------------------------------------- forecasts (computed on the server)
+  forecastHowMany() { this.forecast("how_many"); }
+  forecastWhen() { this.forecast("when"); }
+
+  forecast(mode) {
+    const run = this.run, f = this.f, m = f.metrics, i = this.i;
+    const pre = mode === "when" ? "fc-when" : "fc-howmany";
+    const left = run.cards - m.done;
+    const inp = mode === "when" ? $("fc-items") : $("fc-blocks");
+    if (mode === "when") inp.max = String(Math.max(1, left));
+    let n = Math.max(1, Math.min(Number(inp.value) || 1, Number(inp.max)));
+    if (String(n) !== inp.value && document.activeElement !== inp) inp.value = String(n);
+    const msg = $(`${pre}-msg`);
+    if (mode === "when" && left === 0) {
+      msg.textContent = "All cards are done: nothing left to forecast. Scrub back to an earlier moment.";
+      this.fcClear(pre);
+      return;
+    }
+    const key = `${run.run_id}|${i}|${mode}|${n}`;
+    const draw = (j) => { if (this.run === run && this.i === i && VIEWS[this.view].includes(mode === "when" ? "forecastWhen" : "forecastHowMany")) this.fcDraw(pre, mode, j); };
+    if (this.fcCache.has(key)) { draw(this.fcCache.get(key)); return; }
+    clearTimeout(this.fcTimer);
+    msg.textContent = "Running 10,000 trials…";
+    this.fcTimer = setTimeout(async () => {
+      try {
+        const q = { frame: i, mode, ...(mode === "when" ? { items: n } : { blocks: n }) };
+        const j = await this.fetchForecast(q);
+        this.fcCache.set(key, j);
+        draw(j);
+      } catch (e) { msg.textContent = `Forecast failed: ${e.message}`; }
+    }, 180);
+  }
+
+  fcClear(pre) {
+    const svg = $(`${pre}-chart`);
+    svg.replaceChildren();
+    svg.setAttribute("height", "0");
+    $(`${pre}-table`).tBodies[0].replaceChildren();
+  }
+
+  fcDraw(pre, mode, j) {
+    const msg = $(`${pre}-msg`);
+    const when = mode === "when";
+    const asOf = `As of hour ${fmt1(j.now_h)}: ${j.done_now} done, ${j.remaining} left. History = ${j.history.length} complete blocks of ${j.block_h} h (${j.history.join(", ") || "none"} cards).`;
+    if (!j.ok) { msg.textContent = `${asOf} No forecast: ${j.reason}.`; this.fcClear(pre); return; }
+    const actual = j.actual === null ? (when ? "not reached in this run" : "–") : when ? `${fmt1(j.actual)} h` : `${j.actual} card${j.actual === 1 ? "" : "s"}`;
+    msg.textContent = `${asOf} What really happened in this simulated run: ${actual}.`;
+    const H = j.histogram, total = j.trials;
+    const maxX = Math.max(...H.map(([v]) => v), j.actual || 0, ...Object.values(j.values).filter((v) => v !== null));
+    const minX = Math.min(...H.map(([v]) => v), ...(j.actual === null ? [] : [j.actual]));
+    // When: hours from now (multiples of the block); How many: whole cards, bars centred on them
+    const lo = when ? 0 : minX - 0.5, hi = when ? maxX + j.block_h : maxX + 0.5;
+    const p = new Plot($(`${pre}-chart`), { height: H_MAIN, right: 24 });
+    const Y = p.yAxis(Math.max(...H.map(([, c]) => c / total)), (v) => `${Math.round(v * 100)}%`, 4);
+    const sy = p.sy(Y);
+    const sx = (v) => p.x0 + ((v - lo) / (hi - lo)) * (p.x1 - p.x0);
+    const step = when ? j.block_h : 1;
+    const bw = Math.max(2, Math.min(28, (sx(lo + step) - sx(lo)) - 2));
+    for (const [v, c] of H) {
+      const g = s("g", { class: "mark" });
+      g.append(column(sx(v) - bw / 2, p.y0, bw, p.y0 - sy(c / total), C.series));
+      g.addEventListener("pointermove", (ev) => showTip(ev, [[`${(c / total * 100).toFixed(1)} %`, "of the trials"]], when ? `done within ${fmt1(v)} h` : `${v} cards`));
+      g.addEventListener("pointerleave", hideTip);
+      p.add(g);
+    }
+    PCT.forEach(([q, color], k) => {
+      const v = j.values[String(q)];
+      if (v === null || v === undefined) return;
+      const x = sx(v), right = x > (p.x0 + p.x1) / 2;
+      p.add(s("line", { x1: x, x2: x, y1: p.y1, y2: p.y0, stroke: color, "stroke-width": q === 85 ? 2 : 1.25, "stroke-dasharray": q === 85 ? null : "5 4" }));
+      p.add(s("text", { x: right ? x - 4 : x + 4, y: p.y1 + 9 + k * 14, "text-anchor": right ? "end" : "start", class: "label halo", fill: color, text: `${q}%` }));
+    });
+    if (j.actual !== null) {
+      const x = sx(j.actual);
+      p.add(s("line", { x1: x, x2: x, y1: p.y1, y2: p.y0, stroke: C.cv, "stroke-width": 2.5 }));
+      p.add(s("text", { x: x + 4, y: p.y0 - 8, class: "label halo", fill: C.cv, text: "actual" }));
+    }
+    const unit = when ? j.block_h : 1;
+    const every = unit * Math.max(1, Math.ceil((hi - lo) / unit / 12));
+    for (let v = Math.ceil(lo / every) * every; v <= hi; v += every) {
+      p.add(s("text", { x: sx(v), y: p.y0 + 16, "text-anchor": "middle", class: "tick", text: when ? `${fmtNum(v)} h` : String(v) }));
+    }
+    $(`${pre}-table`).tBodies[0].replaceChildren(...[...PCT].reverse().map(([q, color]) => {
+      const v = j.values[String(q)];
+      const sw = h("i", { class: "pct-sw" });
+      sw.style.setProperty("--c", color);
+      const cards = (n) => `${n} card${n === 1 ? "" : "s"}`;
+      const val = v === null ? "not reached" : when ? `${fmt1(v)} h` : cards(v);
+      const reads = v === null ? `In fewer than ${q} % of the trials were the ${j.items} cards finished at all.`
+        : when ? `In ${q} % of the trials the next ${j.items} cards were done within ${fmt1(v)} h (by hour ${fmt1(j.now_h + v)}).`
+          : `In ${q} % of the trials at least ${cards(v)} ${v === 1 ? "was" : "were"} finished in the next ${j.blocks * j.block_h} h.`;
+      return h("tr", {}, h("th", { scope: "row" }, sw, `${q} %${q === 85 ? " (SLE)" : ""}`), h("td", { class: "r num", text: val }), h("td", { class: "note", text: reads }));
+    }));
+  }
 
   // ---------------------------------------------------------------- heatmaps
   heat(id, rows, cols, value, max, fmt, tipTitle, unit) {
