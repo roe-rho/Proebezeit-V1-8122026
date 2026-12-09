@@ -29,7 +29,8 @@ per-entry arms; for P2 the model also sets boundaries.
 
 Family-wise: H1–H4 Holm-corrected together (α = .05). H5–H7 (simulation) use CRN-paired differences
 over 10,000 runs per arm with 95 % CIs judged against MMD 5 % (freeze 10 %), rule sets off/mild/steep
-(robust = holds under all three).
+(off-v1 is the null control: every arm with swarming off must come out negligible; a finding is
+robust when mild-v1 and steep-v1 give the same verdict, otherwise assumption-dependent — DECISION_LOG B8).
 
 Minimum meaningful differences (default — adjustable, frozen here): H1 +10 pp, H2 +5 pp, H3 +10 pp,
 H4 −2 F1 pts / −20 % time.

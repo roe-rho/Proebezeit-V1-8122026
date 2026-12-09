@@ -762,7 +762,7 @@ Each metric: **1. What · 2. Where and formula · 3. Example · 4. Accuracy and 
    is exactly 0.0.
 4. **Accuracy.** A swarming arm can differ even under off-v1, because swarming itself changes the
    flow (docstring lines 3–5).
-5. **Evidence.** Confirmed. Note the mismatch with doc 07 in Section 8.
+5. **Evidence.** Confirmed. Doc 07 used to say "all three rule sets"; it now matches the code (Section 8).
 
 ### 5.7 Topology code and seed (identifiers, not metrics)
 
@@ -904,7 +904,7 @@ Numbers in this guide marked "Runtime verified" were produced with the repo's ow
 
 | # | Docs say | Code does | Status |
 |---|---|---|---|
-| 1 | doc 07: "robust = holds under all three" rule sets | `sensitivity.robustness`: robust when **mild and steep** agree; off-v1 is a separate null control | Mismatch. DECISION_LOG B8 agrees with the code, and the DECISION_LOG wins over older docs. Fix doc 07's wording. |
+| 1 | doc 07: "robust = holds under all three" rule sets | `sensitivity.robustness`: robust when **mild and steep** agree; off-v1 is a separate null control | Fixed: doc 07 now says the same as the code and DECISION_LOG B8. |
 | 2 | doc 07: H5–H7 "10,000 runs per arm" | `run_rotation(runs_per_arm=…)` has no default; tests use 40–60 | **Unknown** what the final experiments will use; the CPU plan (F3) suggests fewer. |
 | 3 | CLAUDE.md: "client renders, never computes metrics" | The browser counts block throughput, histogram bins and the seat ↑↓ arrow | Allowed for binning by B14; the arrow is small display arithmetic. Minor. |
 | 4 | Stage utilisation "≤ 100 %" (implied by "share") | Numerator includes swarming CV time, denominator only home seats | Could exceed 100 % in principle (4.15); not observed. |
