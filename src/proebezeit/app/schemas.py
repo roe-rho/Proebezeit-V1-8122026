@@ -2,28 +2,47 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+STAGE_ID = r"^st_[1-9][0-9]?$"
 
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+def _clean_name(v: str) -> str:
+    v = " ".join(v.split())
+    if not v or any(ord(ch) < 32 for ch in v):
+        raise ValueError("stage names must be visible text")
+    return v
+
+
 class StageRequest(Strict):
-    stage_id: str = Field(pattern=r"^[a-z0-9_]{1,40}$")
-    wip_limit: int = Field(ge=1, le=20)
-    workers: int = Field(ge=1, le=12)
+    """One stage of the editor. ``stage_id`` is stable (st_1, st_2, ...) and keys every engine
+    table; ``kind`` (an industry stage id) sets the pen and the CV stage fit; ``name`` is display
+    only, so renaming never changes a seeded run (DECISION_LOG B16)."""
+
+    stage_id: str = Field(pattern=STAGE_ID)
+    kind: str = Field(pattern=r"^[a-z0-9_]{1,40}$")
+    name: str = Field(min_length=1, max_length=40)
+    wip_limit: int = Field(ge=1, le=6)
+    seats: int = Field(ge=1, le=4)
+    rework_pct: int = Field(default=0, ge=0, le=50)
     demo_months: int = Field(default=0, ge=0, le=600)
+
+    _name = field_validator("name")(_clean_name)
 
 
 class BoardRunRequest(Strict):
     industry_id: str = Field(pattern=r"^[a-z0-9_]{1,40}$")
-    stages: tuple[StageRequest, ...] = Field(min_length=1, max_length=6)
+    stages: tuple[StageRequest, ...] = Field(min_length=2, max_length=6)
     cards: int = Field(default=30, ge=1, le=200)
     seed: int = Field(default=20261111, ge=0, le=2**32 - 1)
-    cv_stage: str | None = None  # stage where the demo CV worker replaces one synthetic seat
+    cv_stage: str | None = None  # stage_id where the demo CV worker replaces one synthetic seat
     rule_set: Literal["off-v1", "mild-v1", "steep-v1"] = "mild-v1"
     swarming: bool = False
     block_holds_worker: bool = False
@@ -32,7 +51,26 @@ class BoardRunRequest(Strict):
     def _check(self) -> BoardRunRequest:
         ids = [s.stage_id for s in self.stages]
         if len(set(ids)) != len(ids):
-            raise ValueError("stages must be unique")
+            raise ValueError("stage ids must be unique")
+        kinds = [s.kind for s in self.stages]
+        if len(set(kinds)) != len(kinds):
+            raise ValueError("each stage type can be on the board once")
+        if self.stages[0].rework_pct:
+            raise ValueError("the first stage has no stage before it to send rework to")
         if self.cv_stage is not None and self.cv_stage not in ids:
             raise ValueError("cv_stage must be one of the chosen stages")
         return self
+
+
+class RenameRequest(Strict):
+    names: dict[str, str] = Field(min_length=1, max_length=6)
+
+    @field_validator("names")
+    @classmethod
+    def _names(cls, v: dict[str, str]) -> dict[str, str]:
+        out = {}
+        for k, name in v.items():
+            if not re.match(STAGE_ID, k) or not 1 <= len(name) <= 40:
+                raise ValueError("names need stage ids st_N and 1-40 characters")
+            out[k] = _clean_name(name)
+        return out

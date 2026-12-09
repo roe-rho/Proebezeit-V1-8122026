@@ -2,10 +2,21 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Board lab (Flask, 127.0.0.1:5173)",
+      "name": "Board lab (opens browser)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/run_board_lab.py",
+      "cwd": "${workspaceFolder}",
+      "justMyCode": true
+    },
+    {
+      "name": "Board lab (server only)",
       "type": "debugpy",
       "request": "launch",
       "module": "proebezeit",
+      "args": [
+        "--no-browser"
+      ],
       "cwd": "${workspaceFolder}",
       "justMyCode": true
     },
@@ -14,7 +25,10 @@
       "type": "debugpy",
       "request": "launch",
       "module": "pytest",
-      "args": ["${file}", "-q"],
+      "args": [
+        "${file}",
+        "-q"
+      ],
       "cwd": "${workspaceFolder}"
     }
   ]

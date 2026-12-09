@@ -10,7 +10,9 @@ The CV worker swarms only into downstream stages where its stage fit is ELIGIBLE
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from proebezeit.models.sim import BoardConfig, WorkerSpec
 from proebezeit.models.worker_input import RuleSet, StageStatus, WorkerInputV1
@@ -33,15 +35,23 @@ def arm_id(industry_id: str, stage_id: str, swarming: bool, rule_set: str) -> st
     return f"{industry_id}:{stage_id}:{'swarm' if swarming else 'noswarm'}:{rule_set}"
 
 
-def cv_seat(worker: WorkerInputV1, board: BoardConfig, home: str, rule_set: RuleSet) -> WorkerSpec:
+def cv_seat(
+    worker: WorkerInputV1,
+    board: BoardConfig,
+    home: str,
+    rule_set: RuleSet,
+    kinds: Mapping[str, str] | None = None,
+) -> WorkerSpec:
+    """``kinds`` maps board stage ids to industry stage ids (board lab ids st_1..st_6)."""
     ids = board.stage_ids()
-    factors = {s: worker.fit(board.industry_id, s, rule_set).speed_factor_milli for s in ids}
+    kind = kinds or {s: s for s in ids}
+
+    def fit(s: str) -> Any:
+        return worker.fit(board.industry_id, kind[s], rule_set)
+
+    factors = {s: fit(s).speed_factor_milli for s in ids}
     downstream = ids[ids.index(home) + 1 :]
-    swarm_to = tuple(
-        s
-        for s in downstream
-        if worker.fit(board.industry_id, s, rule_set).status == StageStatus.ELIGIBLE
-    )
+    swarm_to = tuple(s for s in downstream if fit(s).status == StageStatus.ELIGIBLE)
     return WorkerSpec(
         worker_id=CV_SEAT_ID, home=home, is_cv=True, factors_milli=factors, swarm_to=swarm_to
     )

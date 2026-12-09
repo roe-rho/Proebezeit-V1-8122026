@@ -49,6 +49,9 @@ class StageConfig(Strict):
     wip_limit: int = Field(ge=1, le=10_000)  # UI limits 1-20; validation runs use larger
     workers: int = Field(ge=0, le=12)
     pen: str = "ink"
+    # Board lab stage editor: chance that a card finished here goes back to the stage directly
+    # before (None = only the scenario's rework_from/rework_to applies). DECISION_LOG B16.
+    rework_p: float | None = Field(default=None, ge=0, le=1)
 
 
 class WorkerSpec(Strict):
@@ -82,6 +85,8 @@ class BoardConfig(Strict):
         ids = [s.stage_id for s in self.stages]
         if len(set(ids)) != len(ids):
             raise ValueError("stage ids must be unique")
+        if self.stages[0].rework_p:
+            raise ValueError("the first stage has no stage before it to send rework to")
         sc = self.scenario
         if sc.stage_scale is not None and len(sc.stage_scale) != len(self.stages):
             raise ValueError("stage_scale needs one value per stage")

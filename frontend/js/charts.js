@@ -127,3 +127,91 @@ export function heatColor(v, max) {
   const k = 1 + Math.min(C.heat.length - 2, Math.floor((v / max) * (C.heat.length - 1.0001)));
   return [C.heat[k], k >= 4 ? "#FFFFFF" : C.ink];
 }
+
+// ---------------------------------------------------------------- standalone export
+// Copies the chart into a self-contained SVG (computed text styles inlined, paper background,
+// title on top). PNG = that SVG drawn on a 2x canvas. Data URLs only, so the strict CSP holds.
+const SVGNS = "http://www.w3.org/2000/svg";
+const TEXT_PROPS = ["font-family", "font-size", "font-weight", "fill", "fill-opacity", "paint-order", "stroke", "stroke-width", "stroke-linejoin", "font-variant-numeric"];
+
+// legend entries from the HTML legend next to the chart: [[label, colour, shape], ...]
+function legendItems(svg) {
+  const el = svg.parentElement.querySelector(".viz-legend");
+  if (!el) return [];
+  return [...el.querySelectorAll("span")].map((sp) => {
+    const i = sp.querySelector("i");
+    return [sp.textContent.trim(), i ? i.style.getPropertyValue("--c") : "#000", i ? i.className : "box"];
+  });
+}
+
+function standalone(svg, title) {
+  const box = svg.viewBox.baseVal;
+  const items = legendItems(svg);
+  const w = box.width || svg.clientWidth, top = 32;
+  const plotH = box.height || svg.clientHeight, hgt = plotH + (items.length ? 30 : 0);
+  const out = document.createElementNS(SVGNS, "svg");
+  out.setAttribute("xmlns", SVGNS);
+  out.setAttribute("width", String(Math.ceil(w + 24)));
+  out.setAttribute("height", String(Math.ceil(hgt + top + 16)));
+  out.setAttribute("viewBox", `-12 ${-top} ${Math.ceil(w + 24)} ${Math.ceil(hgt + top + 16)}`);
+  const bg = document.createElementNS(SVGNS, "rect");
+  for (const [k, v] of Object.entries({ x: -12, y: -top, width: w + 24, height: hgt + top + 16, fill: C.surface })) bg.setAttribute(k, String(v));
+  const t = document.createElementNS(SVGNS, "text");
+  for (const [k, v] of Object.entries({ x: 0, y: -12, "font-family": "Fraunces, Georgia, serif", "font-size": 15, "font-weight": 600, fill: "#1E1B18" })) t.setAttribute(k, String(v));
+  t.textContent = title;
+  const g = svg.cloneNode(true);
+  const src = svg.querySelectorAll("text"), dst = g.querySelectorAll("text");
+  src.forEach((el, i) => {
+    const cs = getComputedStyle(el);
+    for (const p of TEXT_PROPS) { const v = cs.getPropertyValue(p); if (v && v !== "none" && v !== "normal") dst[i].setAttribute(p, v); }
+  });
+  g.removeAttribute("class");
+  g.removeAttribute("id");
+  g.setAttribute("x", "0");
+  g.setAttribute("y", "0");
+  g.setAttribute("width", String(w));
+  g.setAttribute("height", String(plotH));
+  for (const el of g.querySelectorAll(".hit")) el.remove();
+  out.append(bg, t, g);
+  let x = 0;
+  for (const [label, colour, shape] of items) {
+    const y = plotH + 18;
+    const mark = document.createElementNS(SVGNS, shape.includes("dot") ? "circle" : "rect");
+    const attrs = shape.includes("dot") ? { cx: x + 5, cy: y - 4, r: 4.5, fill: colour }
+      : shape.includes("line") ? { x, y: y - 5, width: 14, height: 2, fill: colour }
+      : { x, y: y - 10, width: 12, height: 12, rx: 2, fill: colour };
+    for (const [k, v] of Object.entries(attrs)) mark.setAttribute(k, String(v));
+    const tx = document.createElementNS(SVGNS, "text");
+    for (const [k, v] of Object.entries({ x: x + 18, y, "font-family": "Instrument Sans, Arial, sans-serif", "font-size": 12, fill: "#1E1B18" })) tx.setAttribute(k, String(v));
+    tx.textContent = label;
+    out.append(mark, tx);
+    x += 26 + label.length * 6.6;
+  }
+  return { text: new XMLSerializer().serializeToString(out), width: w + 24, height: hgt + top + 16 };
+}
+
+function download(href, name) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
+export function exportChart(svg, title, name, kind) {
+  const { text, width, height } = standalone(svg, title);
+  const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;
+  if (kind === "svg") { download(url, name); return; }
+  const img = new Image();
+  img.onload = () => {
+    const scale = 2, canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(width * scale);
+    canvas.height = Math.ceil(height * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+    ctx.drawImage(img, 0, 0, width, height);
+    download(canvas.toDataURL("image/png"), name);
+  };
+  img.src = url;
+}

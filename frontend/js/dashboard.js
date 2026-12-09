@@ -2,12 +2,25 @@
 // regular-grid series, card records); the browser selects what has happened by "now", bins it for
 // display and draws it.
 import { s, h, $ } from "./dom.js";
-import { C, Plot, path, column, legend, showTip, hideTip, heatColor, nice } from "./charts.js";
+import { C, Plot, path, column, legend, showTip, hideTip, heatColor, nice, exportChart } from "./charts.js";
 import { fmt1, fmt2, pct, int } from "./format.js";
 
-const STATE_LABEL = { queue: "Waiting", active: "Working", freeze: "Frozen", blocked: "Blocked" };
+// One word per concept: a finished card waiting for a downstream slot is in a "freeze" (Handoff
+// freeze); the seat that keeps it is "held". S_up is always labelled "S_up · starved".
+const STATE_LABEL = { queue: "Waiting", active: "Working", freeze: "Freeze", blocked: "Blocked" };
 const WORKER_STATES = [["busy", "Busy"], ["swarming", "Swarming"], ["held", "Held"],
   ["wip_capped", "WIP cap"], ["starved", "Starved"], ["no_work_left", "No work"]];
+const FOLDS = { flow: ["cfd"], bottle: ["stageHeat", "workerHeat", "supLine", "freezeBars", "dcfdLine"],
+  dist: ["scatter", "aging", "throughput", "leadHist", "wipLine"] };
+
+// keep stacked line labels at least `gap` px apart (top to bottom)
+function dodge(ys, gap = 13) {
+  const order = ys.map((y, i) => [y, i]).sort((a, b) => a[0] - b[0]);
+  const out = [];
+  let last = -Infinity;
+  for (const [y, i] of order) { last = Math.max(y, last + gap); out[i] = last; }
+  return out;
+}
 
 // series points up to time `now`, closed with the live frame value at `now`
 function upto(run, now, pick, live) {
@@ -27,6 +40,17 @@ function seriesIndex(run, tx) {
 export class Dashboard {
   constructor() {
     this.run = null;
+    // SVG / PNG export per chart (title comes from the sheet heading)
+    for (const svg of document.querySelectorAll("svg.viz")) {
+      const sheet = svg.closest(".sheet");
+      const title = () => sheet.querySelector("h2").textContent;
+      const file = () => `proebezeit_${this.run ? `seed${this.run.seed}_${this.run.topology}_` : ""}${svg.id}`;
+      sheet.append(h("div", { class: "viz-tools" },
+        h("button", { class: "mini-btn", type: "button", text: "SVG", "aria-label": `Download ${title()} as SVG`,
+          on: { click: () => exportChart(svg, title(), `${file()}.svg`, "svg") } }),
+        h("button", { class: "mini-btn", type: "button", text: "PNG", "aria-label": `Download ${title()} as PNG`,
+          on: { click: () => exportChart(svg, title(), `${file()}.png`, "png") } })));
+    }
   }
 
   mount(run) {
@@ -63,17 +87,47 @@ export class Dashboard {
     this.f = f;
     this.now = f.t;
     this.figures(f);
-    this.cfd();
-    this.scatter();
-    this.aging();
-    this.throughput();
-    this.leadHist();
-    this.wipLine();
-    this.stageHeat();
-    this.workerHeat();
-    this.supLine();
-    this.freezeBars();
-    this.dcfdLine();
+    this.summaries(f.metrics);
+    if ($("fold-flow").open) this.kanbanTables(f);
+    // charts are drawn only inside open drawers, so their width is never measured as 0 px
+    for (const [key, charts] of Object.entries(FOLDS)) {
+      if (!$(`fold-${key}`).open) continue;
+      for (const name of charts) this[name]();
+    }
+  }
+
+  kanbanTables(f) {
+    const m = f.metrics, run = this.run, atEnd = f === run.frames[run.frames.length - 1];
+    const v = (x, unit = "") => (x === null || x === undefined ? "–" : `${x}${unit}`);
+    const little = atEnd && run.final.littles_law_err !== null
+      ? (run.final.littles_law_err < 1e-6 ? "holds" : `off by ${(run.final.littles_law_err * 100).toFixed(2)} %`) : "checked at the end";
+    const rows = [
+      ["Throughput", `${fmt2(m.throughput_per_h)} cards/h`, "Finished cards per hour so far"],
+      ["WIP now / avg", `${m.wip} / ${fmt1(m.avg_wip)}`, "Cards inside the stages; time-weighted average"],
+      ["WIP age avg / oldest", `${v(m.age_avg === null ? null : fmt1(m.age_avg))} / ${v(m.age_max === null ? null : fmt1(m.age_max))} h`, "How long unfinished cards have been in progress"],
+      ["Lead time mean", `${fmt1(m.lead_mean)} h`, "Backlog to Done, per finished card"],
+      ["Lead time p50 / p85 / p95", `${fmt1(m.lead_p50)} / ${fmt1(m.lead_p85)} / ${fmt1(m.lead_p95)} h`, "Half / 85 % / 95 % of cards took this long or less"],
+      ["Cycle time mean", `${fmt1(m.cycle_mean)} h`, "First stage to Done, per finished card"],
+      ["Cycle time p50 / p85 / p95", `${fmt1(m.cycle_p50)} / ${fmt1(m.cycle_p85)} / ${fmt1(m.cycle_p95)} h`, "p85 works as a service level expectation (SLE)"],
+      ["Flow efficiency", `${pct(m.flow_eff)} %`, "Working time ÷ lead time of finished cards"],
+      ["Blocked time", `${fmt1(m.block_h)} card-h`, "Time cards waited on outside dependencies"],
+      ["Rework returns", `${m.rework}`, "Cards sent back to the stage before"],
+      ["Done", `${m.done} of ${run.cards}`, "Finished cards"],
+      ["Little's law", little, "Avg WIP = throughput × avg cycle time over the whole run"],
+    ];
+    $("kanban").tBodies[0].replaceChildren(...rows.map(([k, val, note]) => h("tr", {},
+      h("th", { scope: "row", title: note, text: k }), h("td", { class: "r num", text: val }), h("td", { class: "note", text: note }))));
+    $("timecol").tBodies[0].replaceChildren(...run.columns.map((c, i) => h("tr", {},
+      h("th", { scope: "row", text: c.label }),
+      h("td", { class: "r num", text: m.stage_avg_h[c.id] === null ? "–" : fmt1(m.stage_avg_h[c.id]) }),
+      h("td", { class: "r num", text: String(f.cfd.reached[i]) }),
+      h("td", { class: "r num", text: `${f.wip[c.id][0]} / ${f.wip[c.id][1]}` }))));
+  }
+
+  summaries(m) {
+    $("sum-flow").textContent = `${fmt2(m.throughput_per_h)}/h · p85 ${fmt1(m.lead_p85)} h · eff ${pct(m.flow_eff)}% · WIP ${m.wip} (avg ${fmt1(m.avg_wip)})`;
+    $("sum-bottle").textContent = `S_up ${pct(m.s_up)}% · freeze ${fmt1(m.freeze_h)} card-h · D_CFD ${int(m.d_cfd)}`;
+    $("sum-dist").textContent = `${m.done}/${this.run.cards} done · rework ${m.rework} · lead p85 ${fmt1(m.lead_p85)} h`;
   }
 
   // ---------------------------------------------------------------- figures
@@ -90,7 +144,7 @@ export class Dashboard {
       fig("Done", `${m.done}`, `of ${this.run.cards} · rework ${m.rework}`),
     );
     $("figs-study").replaceChildren(
-      fig("S_up · starved", pct(m.s_up), "%", "share of staffed time workers had nothing to pull"),
+      fig("S_up · starved", pct(m.s_up), "%", "share of staffed time seats had nothing to pull"),
       fig("Handoff freeze", fmt1(m.freeze_h), "card-h", "finished cards waiting for a downstream slot"),
       fig("D_CFD", int(m.d_cfd), "item-h", "area between arrivals and Done since t = 0"),
     );
@@ -158,11 +212,7 @@ export class Dashboard {
     const Y = p.yAxis(this.maxCycle);
     const X = p.xAxisTime(this.T);
     const sx = p.sx(X), sy = p.sy(Y);
-    for (const [k, label] of [["cycle_p50", "50%"], ["cycle_p85", "85%"], ["cycle_p95", "95%"]]) {
-      if (m[k] === null) continue;
-      p.add(s("line", { x1: p.x0, x2: p.x1, y1: sy(m[k]), y2: sy(m[k]), stroke: C.muted, "stroke-width": 1, "stroke-opacity": ".55" }));
-      p.add(s("text", { x: p.x1 + 4, y: sy(m[k]) + 3.5, class: "label", text: `${label} ${fmt1(m[k])}` }));
-    }
+    this.pctLines(p, sy, m, [["cycle_p50", "50%"], ["cycle_p85", "85%"], ["cycle_p95", "95%"]]);
     const done = run.card_records.filter((c) => c.done_t !== null && c.done_t <= now + 1e-9);
     const hasCv = run.card_records.some((c) => c.cv);
     for (const c of done) {
@@ -184,10 +234,11 @@ export class Dashboard {
     const Y = p.yAxis(this.maxAge);
     const sy = p.sy(Y);
     const n = run.columns.length, bw = (p.x1 - p.x0) / n;
-    for (const [k, label] of [["cycle_p50", "50%"], ["cycle_p85", "85%"]]) {
-      if (m[k] === null) continue;
-      p.add(s("line", { x1: p.x0, x2: p.x1, y1: sy(m[k]), y2: sy(m[k]), stroke: C.muted, "stroke-width": 1, "stroke-opacity": ".55" }));
-      p.add(s("text", { x: p.x1 + 4, y: sy(m[k]) + 3.5, class: "label", text: `${label} ${fmt1(m[k])}` }));
+    this.pctLines(p, sy, m, [["cycle_p50", "50%"], ["cycle_p85", "85%"]]);
+    if (m.wip === 0) {
+      const atEnd = this.f === run.frames[run.frames.length - 1];
+      p.add(s("text", { x: (p.x0 + p.x1) / 2, y: (p.y0 + p.y1) / 2, "text-anchor": "middle", class: "label empty",
+        text: atEnd ? "No active WIP at end of run (inspect mid-run)" : "No cards in progress right now" }));
     }
     run.columns.forEach((col, j) => {
       const cx = p.x0 + bw * (j + 0.5);
@@ -207,6 +258,16 @@ export class Dashboard {
       });
     });
     legend($("aging-legend"), Object.entries(STATE_LABEL).map(([k, l]) => [l, C.state[k], "dot"]));
+  }
+
+  // horizontal percentile lines with right-edge labels that never overlap
+  pctLines(p, sy, m, keys) {
+    const ks = keys.filter(([k]) => m[k] !== null);
+    const ys = dodge(ks.map(([k]) => sy(m[k]) + 3.5));
+    ks.forEach(([k, label], j) => {
+      p.add(s("line", { x1: p.x0, x2: p.x1, y1: sy(m[k]), y2: sy(m[k]), stroke: C.muted, "stroke-width": 1, "stroke-opacity": ".55" }));
+      p.add(s("text", { x: p.x1 + 4, y: ys[j], class: "label", text: `${label} ${fmt1(m[k])}` }));
+    });
   }
 
   // ---------------------------------------------------------------- throughput run chart
@@ -251,7 +312,7 @@ export class Dashboard {
       g.addEventListener("pointerleave", hideTip);
       p.add(g);
     });
-    [["lead_p50", "50%"], ["lead_p85", "85%"]].forEach(([k, label], j) => {
+    [["lead_p50", "50%"], ["lead_p85", "85%"], ["lead_p95", "95%"]].forEach(([k, label], j) => {
       if (m[k] === null) return;
       const x = sxv(m[k]), right = x > (p.x0 + p.x1) / 2;
       p.add(s("line", { x1: x, x2: x, y1: p.y1, y2: p.y0, stroke: C.muted, "stroke-width": 1, "stroke-opacity": ".6" }));
@@ -281,7 +342,7 @@ export class Dashboard {
   }
 
   wipLine() { this.line("wipline", "wip", this.maxWip, (v) => String(Math.round(v)), this.f.metrics.wip, "cards in progress"); }
-  supLine() { this.line("supline", "s_up", this.maxSup, (v) => `${(v * 100).toFixed(0)}%`, this.f.metrics.s_up, "starved share so far"); }
+  supLine() { this.line("supline", "s_up", this.maxSup, (v) => `${(v * 100).toFixed(0)}%`, this.f.metrics.s_up, "S_up · starved so far"); }
   dcfdLine() { this.line("dcfdline", "d_cfd", this.maxDcfd, (v) => fmtNum(v), this.f.metrics.d_cfd, "item-hours", true); }
 
   // ---------------------------------------------------------------- heatmaps

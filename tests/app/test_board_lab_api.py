@@ -14,12 +14,27 @@ BASE = "http://127.0.0.1:5173"
 BODY = {
     "industry_id": "software",
     "stages": [
-        {"stage_id": "sw_development", "wip_limit": 3, "workers": 2, "demo_months": 72},
-        {"stage_id": "sw_testing_review", "wip_limit": 3, "workers": 2, "demo_months": 12},
+        {
+            "stage_id": "st_1",
+            "kind": "sw_development",
+            "name": "Development",
+            "wip_limit": 3,
+            "seats": 2,
+            "demo_months": 72,
+        },
+        {
+            "stage_id": "st_2",
+            "kind": "sw_testing_review",
+            "name": "Testing/review",
+            "wip_limit": 3,
+            "seats": 2,
+            "rework_pct": 20,
+            "demo_months": 12,
+        },
     ],
     "cards": 20,
     "seed": 7,
-    "cv_stage": "sw_development",
+    "cv_stage": "st_1",
     "swarming": True,
 }
 
@@ -58,15 +73,13 @@ def test_run_payload_is_strict_json_and_deterministic(client: FlaskClient) -> No
     jb = b.get_json()
     assert ja["frames"] == jb["frames"] and ja["final"] == jb["final"]
     assert ja["final"]["outcome"] == "drained"
-    assert (
-        ja["cv"]["home"] == "sw_development" and ja["cv"]["factors_milli"]["sw_development"] == 850
-    )
+    assert ja["cv"]["home"] == "st_1" and ja["cv"]["factors_milli"]["st_1"] == 850
     last = ja["frames"][-1]
     assert last["done"]["n"] == 20 and len(last["done"]["top"]) == 4
     assert last["metrics"]["d_cfd"] == pytest.approx(ja["final"]["d_cfd"])
 
 
-@pytest.mark.parametrize("table", ["summary", "timeline", "workers"])
+@pytest.mark.parametrize("table", ["summary", "stages", "timeline", "workers"])
 def test_csv_exports(client: FlaskClient, table: str) -> None:
     run_id = client.post("/api/board/runs", json=BODY, base_url=BASE).get_json()["run_id"]
     r = client.get(f"/api/board/runs/{run_id}/csv?table={table}", base_url=BASE)
@@ -94,11 +107,18 @@ def test_csv_unknown_run_and_table(client: FlaskClient) -> None:
         {"cards": 0},
         {"cards": 201},
         {"industry_id": "nope"},
-        {"cv_stage": "sw_release"},
+        {"cv_stage": "st_9"},
         {"stages": []},
+        {"stages": [BODY["stages"][0]]},  # fewer than 2 stages
         {"extra": 1},
-        {"stages": [{"stage_id": "sw_development", "wip_limit": 21, "workers": 2}]},
-        {"stages": [{"stage_id": "sw_development", "wip_limit": 3, "workers": 2}] * 2},
+        {"stages": [{**BODY["stages"][0], "wip_limit": 7}, BODY["stages"][1]]},
+        {"stages": [{**BODY["stages"][0], "seats": 5}, BODY["stages"][1]]},
+        {"stages": [BODY["stages"][0], {**BODY["stages"][1], "kind": "sw_development"}]},
+        {"stages": [BODY["stages"][0], {**BODY["stages"][1], "stage_id": "st_1"}]},
+        {"stages": [{**BODY["stages"][0], "rework_pct": 10}, BODY["stages"][1]]},
+        {"stages": [{**BODY["stages"][0], "stage_id": "Development"}, BODY["stages"][1]]},
+        {"stages": [{**BODY["stages"][0], "name": "  "}, BODY["stages"][1]]},
+        {"stages": [{**BODY["stages"][0], "kind": "mf_machining"}, BODY["stages"][1]]},
     ],
 )
 def test_validation_errors(client: FlaskClient, patch: dict[str, object]) -> None:
@@ -117,7 +137,16 @@ def test_presets(client: FlaskClient) -> None:
     p = client.get("/api/board/presets", base_url=BASE).get_json()
     assert [i["id"] for i in p["industries"]] == ["software", "manufacturing", "education"]
     assert all(len(i["stages"]) == 6 for i in p["industries"])
-    assert p["limits"]["wip"] == [1, 20]
+    assert p["limits"]["wip"] == [1, 6] and p["limits"]["seats"] == [1, 4]
+    assert p["limits"]["stages"] == [2, 6]
+    sw = p["industries"][0]["board_presets"]
+    assert [b["label"] for b in sw] == ["2-stage baseline", "5-stage software", "QA bottleneck",
+                                        "Upstream-heavy"]  # fmt: skip
+    assert [st["kind"] for st in sw[1]["stages"]] == [
+        "sw_refinement", "sw_development", "sw_testing_review", "sw_operations", "sw_support"
+    ]  # fmt: skip
+    assert sw[2]["stages"][1] == {"kind": "sw_testing_review", "wip": 2, "seats": 2,
+                                  "rework_pct": 20}  # fmt: skip
     assert not any(isinstance(v, float) and math.isnan(v) for v in p["defaults"].values())
 
 
@@ -137,3 +166,92 @@ def test_live_analytics_payload(client: FlaskClient) -> None:
         assert sum(w.values()) == pytest.approx(makespan, abs=1e-2)
     recs = j["card_records"]
     assert len(recs) == 20 and all(r["cycle"] <= r["lead"] for r in recs)
+
+
+def test_rename_keeps_the_seeded_run(client: FlaskClient) -> None:
+    renamed = {**BODY, "stages": [{**BODY["stages"][0], "name": "Build"},
+                                  {**BODY["stages"][1], "name": "Check"}]}  # fmt: skip
+    a = client.post("/api/board/runs", json=BODY, base_url=BASE).get_json()
+    b = client.post("/api/board/runs", json=renamed, base_url=BASE).get_json()
+    assert a["frames"] == b["frames"] and a["final"] == b["final"]
+    assert a["topology"] == b["topology"] and len(a["topology"]) == 8
+    assert [c["label"] for c in b["columns"]] == ["Build", "Check"]
+    tighter = {**BODY, "stages": [BODY["stages"][0], {**BODY["stages"][1], "wip_limit": 2}]}
+    c = client.post("/api/board/runs", json=tighter, base_url=BASE).get_json()
+    assert c["topology"] != a["topology"]
+
+
+def test_rename_endpoint_updates_csv_only(client: FlaskClient) -> None:
+    run_id = client.post("/api/board/runs", json=BODY, base_url=BASE).get_json()["run_id"]
+    url = f"/api/board/runs/{run_id}/names"
+    r = client.patch(url, json={"names": {"st_2": "=QA  gate"}}, base_url=BASE)
+    assert r.status_code == 200 and r.get_json()["names"]["st_2"] == "=QA gate"
+    assert client.patch(url, json={"names": {"st_9": "x"}}, base_url=BASE).status_code == 400
+    assert client.patch(url, json={"names": {"st_1": ""}}, base_url=BASE).status_code == 400
+    body = client.get(f"/api/board/runs/{run_id}/csv?table=stages", base_url=BASE).data.decode()
+    rows = list(csv.DictReader(io.StringIO(body)))
+    assert [r["stageId"] for r in rows] == ["st_1", "st_2"]
+    assert rows[1]["stageName"] == "'=QA gate"  # formula cells are neutralised
+    assert rows[1]["wipLimit"] == "3" and rows[1]["seatCount"] == "2"
+
+
+def test_editor_reproduces_the_industry_board() -> None:
+    """Per-stage rework on the editor path gives the same run as the scenario's rework rule."""
+    from proebezeit.app.api import build_board
+    from proebezeit.app.schemas import BoardRunRequest
+    from proebezeit.sim.engine import run_board
+    from proebezeit.sim.scenarios import industry_board
+
+    req = BoardRunRequest.model_validate({**BODY, "cv_stage": None, "swarming": False})
+    for seed in (1, 7, 42):
+        new = run_board(build_board(req), seed=seed).metrics
+        old = run_board(industry_board("software", cards=20), seed=seed).metrics
+        assert new.model_dump(exclude={"stage_util", "stage_s_up"}) == old.model_dump(
+            exclude={"stage_util", "stage_s_up"}
+        )
+        assert new.rework_count > 0 or seed != 7
+
+
+def test_worker_frames_carry_last_action(client: FlaskClient) -> None:
+    j = client.post("/api/board/runs", json=BODY, base_url=BASE).get_json()
+    mid = j["frames"][len(j["frames"]) // 2]["workers"]
+    assert {"card", "factor_milli", "last"} <= set(mid[0])
+    acts = {w["last"]["act"] for f in j["frames"] for w in f["workers"] if w["last"]}
+    assert {"started", "finished", "handed_off"} <= acts
+    cv = next(w for w in mid if w["cv"])
+    assert cv["factor_milli"] in (850, 1000) or cv["state"] == "swarming"
+
+
+def test_readable_summary_and_kanban_metrics(client: FlaskClient) -> None:
+    j = client.post("/api/board/runs", json=BODY, base_url=BASE).get_json()
+    body = client.get(f"/api/board/runs/{j['run_id']}/csv?table=summary", base_url=BASE).data
+    rows = {r["metric"]: r for r in csv.DictReader(io.StringIO(body.decode()))}
+    assert rows["topology"]["value"] == j["topology"]
+    assert rows["flow efficiency"]["unit"] == "%"
+    assert float(rows["flow efficiency"]["value"]) == pytest.approx(
+        round(j["final"]["flow_eff"] * 100, 1)
+    )
+    assert "utilisation Development" in rows and "S_up Testing/review" in rows
+    m = j["frames"][-1]["metrics"]
+    assert m["age_avg"] is None and m["wip"] == 0  # drained: nothing left in progress
+    cycles = [c["cycle"] for c in j["card_records"]]
+    assert m["cycle_mean"] == pytest.approx(sum(cycles) / len(cycles))
+    # time in column: card-hours of a stage / cards that reached it
+    st = m["stage_state_h"]["st_1"]
+    reached = j["frames"][-1]["cfd"]["reached"][0]
+    assert m["stage_avg_h"]["st_1"] == pytest.approx(sum(st.values()) / reached, abs=1e-2)
+    timeline = client.get(f"/api/board/runs/{j['run_id']}/csv?table=timeline", base_url=BASE)
+    head = next(csv.reader(io.StringIO(timeline.data.decode())))
+    assert "WIP Development (st_1)" in head and "flow efficiency (%)" in head
+
+
+def test_launcher_opens_existing_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    import proebezeit.__main__ as entry
+
+    opened: list[str] = []
+    monkeypatch.setattr(entry, "port_in_use", lambda port: True)
+    monkeypatch.setattr(entry.webbrowser, "open", opened.append)
+    entry.main(["--port", "5999"])
+    assert opened == ["http://127.0.0.1:5999/"]
+    entry.main(["--port", "5999", "--no-browser"])
+    assert len(opened) == 1

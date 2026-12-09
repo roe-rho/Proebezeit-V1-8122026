@@ -19,6 +19,8 @@
   <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
   <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5"/></symbol>
   <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></symbol>
+  <symbol id="i-dn" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
   <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
   <symbol id="i-block" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/></symbol>
 </svg>
@@ -33,6 +35,7 @@
   </ol></nav>
   <div class="header-end">
     <span class="status" id="status">no run yet</span>
+    <button class="btn" type="button" id="gl-btn" aria-controls="glossary" aria-expanded="false" title="What the terms mean (?)">Glossary</button>
     <details class="menu" id="export">
       <summary class="btn" id="export-btn" aria-disabled="true"><svg aria-hidden="true"><use href="#i-down"/></svg>Export CSV</summary>
       <ul class="menu-list" id="export-list"></ul>
@@ -46,7 +49,7 @@
     <span class="meta" id="meta">Configure a board, run it, watch the flow.</span>
   </div>
 
-  <details class="sheet setup" id="setup" open>
+  <details class="sheet setup" id="setup">
     <summary><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg><h2>Board setup</h2><p class="sub" id="setup-sub">Pull system, closed batch, horizon 240 h</p></summary>
     <form id="setup-form" novalidate>
       <div class="fields">
@@ -60,14 +63,24 @@
         </div>
         <p class="hint" id="hint">Only the CV worker can swarm, and only into later stages where its experience is eligible (≥ 3 months). Synthetic workers stay at home.</p>
       </div>
+      <div class="presets" role="group" aria-labelledby="presets-l">
+        <span class="label" id="presets-l">Start from</span>
+        <span id="preset-chips"></span>
+      </div>
       <table class="stages" aria-describedby="stages-cap">
-        <caption id="stages-cap" class="visually-hidden">Stages of the board: on or off, WIP limit, synthetic workers, demo CV months</caption>
-        <thead><tr><th scope="col">On board</th><th scope="col">#</th><th scope="col">Stage</th><th scope="col">WIP limit</th><th scope="col">Workers</th><th scope="col">Demo CV months</th></tr></thead>
+        <caption id="stages-cap" class="visually-hidden">Stages between Backlog and Done, in flow order: name, type, WIP limit, seats, rework chance, demo CV months</caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">WIP limit</th><th scope="col">Seats</th><th scope="col">Rework back</th><th scope="col">Demo CV months</th><th scope="col"><span class="visually-hidden">Order and remove</span></th></tr></thead>
         <tbody id="stage-rows"></tbody>
       </table>
+      <div class="add-stage" role="group" aria-labelledby="add-l">
+        <span class="label" id="add-l">Add a stage</span>
+        <span id="add-chips"></span>
+      </div>
+      <ul class="warnings" id="warnings" aria-live="polite"></ul>
       <div class="form-actions">
-        <button class="btn primary" type="submit" id="run-btn">Run simulation</button>
-        <button class="btn" type="button" id="preset-btn">Reset to preset</button>
+        <button class="btn primary" type="submit" id="run-btn">Apply &amp; re-run</button>
+        <button class="btn" type="button" id="preset-btn">Reset to baseline</button>
+        <span class="dirty" id="dirty" hidden>Changes not applied yet</span>
         <p class="form-error" id="form-error" role="alert"></p>
       </div>
     </form>
@@ -82,58 +95,95 @@
     </div>
     <input class="scrub" id="pb-scrub" type="range" min="0" max="0" value="0" step="1" aria-label="Event" disabled>
     <div class="legend" aria-hidden="true">
-      <span><i class="cv"></i>CV</span><span><i></i>synthetic</span><span><i class="swarm"></i>swarming</span><span><i class="held"></i>held</span>
+      <span><i class="busy"></i>busy</span><span><i class="swarm"></i>swarming</span><span><i class="idle"></i>starved / idle</span><span><i class="held"></i>held (freeze)</span><span><i class="cv"></i>CV seat</span>
     </div>
     <span class="clock num" id="clock">hour 0.0 / 240</span>
   </div>
 
   <section class="board" id="board" aria-label="Kanban board"></section>
-  <p class="board-note">Add or remove columns right on the board (the × on a column, or “Add column”); the board re-runs with the same seed.</p>
 
   <section class="dash" aria-label="Live flow analytics">
-    <div class="dash-row r-cfd">
-      <div class="sheet">
-        <div class="sheet-head"><h2>Cumulative flow</h2>
-          <label class="check small"><input type="checkbox" id="cfd-dcfd">Show D_CFD area</label></div>
-        <p class="sub">Cards per column over time, sampled on a regular grid. Hatched area = D_CFD (unfinished item-hours since t = 0).</p>
-        <svg class="viz" id="cfd" role="img" aria-label="Cumulative flow diagram"></svg>
-        <div class="viz-legend" id="cfd-legend" aria-hidden="true"></div>
+    <div class="dash-bar"><button class="btn" type="button" id="expand-all">Expand all</button></div>
+    <details class="fold" id="fold-flow" data-key="flow" open>
+      <summary><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg><h2>Flow</h2><span class="sum num" id="sum-flow"></span></summary>
+      <div class="dash-row r-cfd">
+        <div class="sheet">
+          <div class="sheet-head"><h2>Cumulative flow</h2>
+            <label class="check small"><input type="checkbox" id="cfd-dcfd">Show D_CFD area</label></div>
+          <p class="sub">Cards per column over time, sampled on a regular grid. Hatched area = D_CFD (unfinished item-hours since t = 0).</p>
+          <svg class="viz" id="cfd" role="img" aria-label="Cumulative flow diagram"></svg>
+          <div class="viz-legend" id="cfd-legend" aria-hidden="true"></div>
+        </div>
+        <div class="sheet">
+          <h2>Flow metrics so far</h2>
+          <p class="sub">Speed changes the display only</p>
+          <dl class="figs" id="figs"></dl>
+          <p class="final" id="final" hidden></p>
+        </div>
       </div>
+      <div class="dash-row r-2 r-kanban">
+        <div class="sheet">
+          <h2>Classic Kanban metrics</h2>
+          <p class="sub">All values so far in the run, from the engine. Hover a name for its meaning; the Glossary has all terms.</p>
+          <table class="kanban" id="kanban"><thead><tr><th scope="col">Metric</th><th scope="col" class="r">Now</th><th scope="col">What it tells you</th></tr></thead><tbody></tbody></table>
+        </div>
+        <div class="sheet">
+          <h2>Time in column</h2>
+          <p class="sub">Average hours a card spends in each stage so far (waiting, working, freeze and blocked together)</p>
+          <table class="kanban" id="timecol"><thead><tr><th scope="col">Stage</th><th scope="col" class="r">Avg h per card</th><th scope="col" class="r">Cards reached</th><th scope="col" class="r">WIP now</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </details>
+    <details class="fold" id="fold-bottle" data-key="bottle">
+      <summary><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg><h2>Bottlenecks &amp; seats</h2><span class="sum num" id="sum-bottle"></span></summary>
       <div class="sheet">
-        <h2>Flow metrics so far</h2>
-        <p class="sub">Speed changes the display only</p>
-        <dl class="figs" id="figs"></dl>
-        <h3 class="study-h">Measures specific to this study</h3>
+        <h2>Measures specific to this study</h2>
+        <p class="sub">The three measures the thesis compares between rotation arms</p>
         <dl class="figs study" id="figs-study"></dl>
-        <p class="final" id="final" hidden></p>
       </div>
-    </div>
-    <div class="dash-row r-2">
-      <div class="sheet"><h2>Cycle time scatterplot</h2><p class="sub">Each dot is a finished card: when it finished and how long it took from first stage to Done. Lines = 50 / 85 / 95 % so far.</p>
-        <svg class="viz" id="scatter" role="img" aria-label="Cycle time scatterplot"></svg><div class="viz-legend" id="scatter-legend" aria-hidden="true"></div></div>
-      <div class="sheet"><h2>WIP aging</h2><p class="sub">Cards in progress now, by column and age. Lines = cycle time 50 / 85 % of finished cards.</p>
-        <svg class="viz" id="aging" role="img" aria-label="Work in progress aging"></svg><div class="viz-legend" id="aging-legend" aria-hidden="true"></div></div>
-    </div>
-    <div class="dash-row r-3">
-      <div class="sheet"><h2>Throughput</h2><p class="sub" id="throughput-sub">Cards finished per bucket</p><svg class="viz" id="throughput" role="img" aria-label="Throughput run chart"></svg></div>
-      <div class="sheet"><h2>Lead time distribution</h2><p class="sub">Finished cards by lead time (backlog included)</p><svg class="viz" id="leadhist" role="img" aria-label="Lead time histogram"></svg></div>
-      <div class="sheet"><h2>WIP over time</h2><p class="sub">Cards inside the stages</p><svg class="viz" id="wipline" role="img" aria-label="Work in progress over time"></svg></div>
-    </div>
-    <div class="dash-row r-2">
-      <div class="sheet"><h2>Heatmap · time in column</h2><p class="sub">Card-hours so far, by column and card state</p>
-        <svg class="viz" id="heat-stage" role="img" aria-label="Heatmap of card-hours by column and state"></svg><div class="heat-key" id="heat-stage-key" aria-hidden="true"></div></div>
-      <div class="sheet"><h2>Heatmap · worker time</h2><p class="sub">Share of elapsed time per worker state</p>
-        <svg class="viz" id="heat-worker" role="img" aria-label="Heatmap of worker time by state"></svg><div class="heat-key" id="heat-worker-key" aria-hidden="true"></div></div>
-    </div>
-    <h2 class="dash-h">Specific to this study</h2>
-    <div class="dash-row r-3">
-      <div class="sheet"><h2>S_up · starvation</h2><p class="sub">Share of staffed time workers had nothing to pull</p><svg class="viz" id="supline" role="img" aria-label="Starvation share over time"></svg></div>
-      <div class="sheet"><h2>Handoff freeze</h2><p class="sub">Card-hours finished cards waited for a downstream slot, per column</p><svg class="viz" id="freezebars" role="img" aria-label="Handoff freeze per column"></svg></div>
-      <div class="sheet"><h2>D_CFD</h2><p class="sub">Unfinished item-hours, accumulating since t = 0</p><svg class="viz" id="dcfdline" role="img" aria-label="D_CFD over time"></svg></div>
-    </div>
+      <div class="dash-row r-2">
+        <div class="sheet"><h2>Heatmap · time in column</h2><p class="sub">Card-hours so far, by column and card state</p>
+          <svg class="viz" id="heat-stage" role="img" aria-label="Heatmap of card-hours by column and state"></svg><div class="heat-key" id="heat-stage-key" aria-hidden="true"></div></div>
+        <div class="sheet"><h2>Heatmap · worker time</h2><p class="sub">Share of elapsed time per seat state</p>
+          <svg class="viz" id="heat-worker" role="img" aria-label="Heatmap of worker time by state"></svg><div class="heat-key" id="heat-worker-key" aria-hidden="true"></div></div>
+      </div>
+      <div class="dash-row r-3">
+        <div class="sheet"><h2>S_up · starved</h2><p class="sub">Share of staffed time seats had nothing to pull</p><svg class="viz" id="supline" role="img" aria-label="S_up starved share over time"></svg></div>
+        <div class="sheet"><h2>Handoff freeze</h2><p class="sub">Card-hours finished cards waited for a downstream slot, per column</p><svg class="viz" id="freezebars" role="img" aria-label="Handoff freeze per column"></svg></div>
+        <div class="sheet"><h2>D_CFD</h2><p class="sub">Unfinished item-hours, accumulating since t = 0</p><svg class="viz" id="dcfdline" role="img" aria-label="D_CFD over time"></svg></div>
+      </div>
+    </details>
+    <details class="fold" id="fold-dist" data-key="dist">
+      <summary><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg><h2>Distributions</h2><span class="sum num" id="sum-dist"></span></summary>
+      <div class="dash-row r-2">
+        <div class="sheet"><h2>Cycle time scatterplot</h2><p class="sub">Each dot is a finished card: when it finished and how long it took from first stage to Done. Lines = 50 / 85 / 95 % so far.</p>
+          <svg class="viz" id="scatter" role="img" aria-label="Cycle time scatterplot"></svg><div class="viz-legend" id="scatter-legend" aria-hidden="true"></div></div>
+        <div class="sheet"><h2>WIP aging</h2><p class="sub">Cards in progress now, by column and age. Lines = cycle time 50 / 85 % of finished cards.</p>
+          <svg class="viz" id="aging" role="img" aria-label="Work in progress aging"></svg><div class="viz-legend" id="aging-legend" aria-hidden="true"></div></div>
+      </div>
+      <div class="dash-row r-3">
+        <div class="sheet"><h2>Throughput</h2><p class="sub" id="throughput-sub">Cards finished per bucket</p><svg class="viz" id="throughput" role="img" aria-label="Throughput run chart"></svg></div>
+        <div class="sheet"><h2>Lead time distribution</h2><p class="sub">Finished cards by lead time (backlog included)</p><svg class="viz" id="leadhist" role="img" aria-label="Lead time histogram"></svg></div>
+        <div class="sheet"><h2>WIP over time</h2><p class="sub">Cards inside the stages</p><svg class="viz" id="wipline" role="img" aria-label="Work in progress over time"></svg></div>
+      </div>
+    </details>
   </section>
   <p class="foot">Simulated under stated assumptions · not a judgement of the person.</p>
 </main>
+
+<div class="seat-pop" id="seat-pop" role="dialog" aria-labelledby="sp-title" hidden>
+  <button class="icon-btn close" id="sp-close" type="button" aria-label="Close seat inspector"><svg><use href="#i-x"/></svg></button>
+  <h3 id="sp-title"></h3>
+  <div id="sp-body"></div>
+</div>
+
+<aside class="drawer glossary" id="glossary" aria-labelledby="gl-title" data-open="false">
+  <button class="icon-btn close" id="gl-close" type="button" aria-label="Close glossary"><svg><use href="#i-x"/></svg></button>
+  <span class="kicker">Glossary</span>
+  <h3 id="gl-title">What the terms mean</h3>
+  <input class="gl-search" id="gl-search" type="search" placeholder="Search terms" aria-label="Search the glossary">
+  <div id="gl-list"></div>
+</aside>
 
 <aside class="drawer" id="drawer" aria-labelledby="d-title" data-open="false">
   <button class="icon-btn close" id="d-close" type="button" aria-label="Close details"><svg><use href="#i-x"/></svg></button>

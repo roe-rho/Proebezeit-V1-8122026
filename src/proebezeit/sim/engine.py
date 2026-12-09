@@ -5,7 +5,8 @@ Rules implemented:
   moves are resolved downstream first (pull).
 - Handoff freeze: a finished card that cannot move keeps its WIP slot AND its worker.
 - Rework: the stage ``rework_from`` may send a card back to ``rework_to`` (max ``rework_max``
-  returns). A return goes back at once, even if that exceeds the upstream WIP limit (G15); the
+  returns). A stage with its own ``rework_p`` (board lab editor) sends work back to the stage
+  directly before it with that chance, using the same draws. A return goes back at once, even if that exceeds the upstream WIP limit (G15); the
   upstream column then pulls nothing new until it is back under its limit.
 - External blocking: at the start of an attempt the card may be blocked for a pre-drawn time; it keeps
   its slot and releases the worker unless ``block_holds_worker``.
@@ -78,6 +79,7 @@ class Worker:
     swarm_to: tuple[int, ...]
     card: int | None = None
     at: int | None = None
+    last: tuple[float, str, int, int] | None = None  # (t, action, card idx, stage idx)
     times: dict[str, float] = field(default_factory=lambda: dict.fromkeys(WORKER_STATES, 0.0))
 
 
@@ -100,8 +102,17 @@ class Engine:
         self.wip = [s.wip_limit for s in config.stages]
         sc = config.scenario
         self.scale = list(sc.stage_scale) if sc.stage_scale else [1.0] * self.n
-        self.rework_from = self.ids.index(sc.rework_from) if sc.rework_from in self.ids else None
-        self.rework_to = self.ids.index(sc.rework_to) if sc.rework_to in self.ids else None
+        # per stage: chance and target of a rework return
+        self.rework_p = [0.0] * self.n
+        self.rework_to: list[int | None] = [None] * self.n
+        if sc.rework_from in self.ids and sc.rework_to in self.ids:
+            i = self.ids.index(sc.rework_from)
+            self.rework_p[i] = sc.rework_p
+            self.rework_to[i] = self.ids.index(sc.rework_to)
+        for i, st in enumerate(config.stages):
+            if st.rework_p is not None and i > 0:
+                self.rework_p[i] = st.rework_p
+                self.rework_to[i] = i - 1
         attempts = sc.rework_max + 1
         self.draws = Draws.make(seed, config.cards, self.n, attempts)
         sizes = list(sc.size_mix)
@@ -225,13 +236,13 @@ class Engine:
             att = c.attempts[i] - 1
             sc = self.cfg.scenario
             a = min(att, self.draws.attempts - 1)
+            to = self.rework_to[i]
             if (
-                i == self.rework_from
-                and self.rework_to is not None
+                to is not None
                 and att < sc.rework_max
-                and float(self.draws.rework_u[k, i, a]) < sc.rework_p
+                and float(self.draws.rework_u[k, i, a]) < self.rework_p[i]
             ):
-                c.next_loc = self.rework_to
+                c.next_loc = to
                 c.returning = True
                 self.rework_count += 1
             else:
@@ -239,6 +250,8 @@ class Engine:
                 c.returning = False
             c.state = CardState.DONE_WAIT
             c.wait_since = self.env.now
+            if c.worker is not None:
+                self.workers[c.worker].last = (self.env.now, "finished", k, i)
         elif kind == "unblock":
             if c.worker is not None:  # block held the worker: start service directly
                 self._start_service(c, self.workers[c.worker], c.loc)
@@ -251,6 +264,7 @@ class Engine:
         self.stage_cards[c.loc].remove(c.idx)
         if c.worker is not None:
             w = self.workers[c.worker]
+            w.last = (self.env.now, "returned" if j < c.loc else "handed_off", c.idx, j)
             w.card = None
             w.at = None
             c.worker = None
@@ -292,6 +306,7 @@ class Engine:
                 c.worker = w.idx
                 w.card = c.idx
                 w.at = i
+                w.last = (self.env.now, "blocked", c.idx, i)
                 return True
             return False
         self._start_service(c, w, i)
@@ -307,6 +322,7 @@ class Engine:
         c.touched_cv = c.touched_cv or w.spec.is_cv
         w.card = c.idx
         w.at = i
+        w.last = (self.env.now, "started" if i == w.home else "swarmed", c.idx, i)
         self._schedule(dur, ("done", c.idx))
 
     def _queued(self, i: int) -> list[Card]:
@@ -399,13 +415,25 @@ class Engine:
         workers = []
         for w in self.workers:
             state = self._classify(w)
+            at = w.at if w.at is not None else w.home
             workers.append(
                 {
                     "id": w.spec.worker_id,
-                    "col": self.ids[w.at if w.at is not None else w.home],
+                    "col": self.ids[at],
                     "home": self.ids[w.home],
                     "cv": w.spec.is_cv,
                     "state": state,
+                    "card": None if w.card is None else w.card + 1,
+                    # duration factor x1000 at the stage it is in (1000 = base speed)
+                    "factor_milli": w.spec.factors_milli.get(self.ids[at], 1000),
+                    "last": None
+                    if w.last is None
+                    else {
+                        "t": round(w.last[0], 3),
+                        "act": w.last[1],
+                        "card": w.last[2] + 1,
+                        "col": "done" if w.last[3] >= self.n else self.ids[w.last[3]],
+                    },
                 }
             )
         staffed = len(self.workers) * t
@@ -421,6 +449,12 @@ class Engine:
         def q(vals: list[float], p: float) -> float | None:
             return float(np.percentile(vals, p)) if vals else None
 
+        def mean(vals: list[float]) -> float | None:
+            return float(np.mean(vals)) if vals else None
+
+        ages = [t - c.entered for c in self.cards if c.entered is not None and c.done_t is None]
+        reached = [sum(1 for c in self.cards if c.max_loc >= i) for i in range(self.n)]
+
         self.frames.append(
             {
                 "t": round(t, 4),
@@ -431,9 +465,7 @@ class Engine:
                 },
                 "cfd": {
                     "arrived": self.arrived,
-                    "reached": [
-                        sum(1 for c in self.cards if c.max_loc >= i) for i in range(self.n)
-                    ],
+                    "reached": reached,
                     "done": self.done,
                 },
                 "metrics": {
@@ -453,6 +485,17 @@ class Engine:
                     "cycle_p50": q(cycles, 50),
                     "cycle_p85": q(cycles, 85),
                     "cycle_p95": q(cycles, 95),
+                    # classic Kanban metrics (means, WIP age, time in column)
+                    "lead_mean": mean(leads),
+                    "cycle_mean": mean(cycles),
+                    "age_avg": mean(ages),
+                    "age_max": max(ages) if ages else None,
+                    "stage_avg_h": {
+                        sid: round(sum(self.stage_state[i].values()) / reached[i], 3)
+                        if reached[i]
+                        else None
+                        for i, sid in enumerate(self.ids)
+                    },
                     "stage_state_h": {
                         sid: {k: round(v, 3) for k, v in self.stage_state[i].items()}
                         for i, sid in enumerate(self.ids)

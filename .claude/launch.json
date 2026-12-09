@@ -4,7 +4,7 @@
     {
       "name": "board-lab",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "proebezeit"],
+      "runtimeArgs": ["-m", "proebezeit", "--no-browser"],
       "port": 5173,
       "url": "http://127.0.0.1:5173"
     }

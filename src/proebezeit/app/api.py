@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
 import threading
@@ -13,22 +15,37 @@ from flask import Blueprint, Response, jsonify, request
 from pydantic import ValidationError
 
 from proebezeit.app.presets import presets
-from proebezeit.app.schemas import BoardRunRequest
+from proebezeit.app.schemas import BoardRunRequest, RenameRequest
 from proebezeit.data import tables
-from proebezeit.experiments.csv_sink import header, row, table_csv
+from proebezeit.experiments.csv_sink import table_csv
 from proebezeit.experiments.profiles import demo_worker
 from proebezeit.experiments.rotation import cv_seat, place
-from proebezeit.models.sim import BoardConfig
+from proebezeit.models.sim import BoardConfig, StageConfig
 from proebezeit.sim.engine import RunResult, run_board
 from proebezeit.sim.playback import compact_all, series
-from proebezeit.sim.scenarios import industry_board
+from proebezeit.sim.scenarios import SCENARIOS
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 MAX_RUNS = 8
 _runs: OrderedDict[str, dict[str, Any]] = OrderedDict()
 _lock = threading.Lock()
-FRAME_METRICS = ("done", "throughput_per_h", "avg_wip", "flow_eff", "freeze_h", "s_up", "d_cfd",
-                 "rework", "block_h")  # fmt: skip
+# Timeline CSV: (frame metric, column title, scale, decimals). Shares are written as percent.
+TIMELINE = (
+    ("done", "done (cards)", 1, 0), ("wip", "WIP now (cards)", 1, 0),
+    ("throughput_per_h", "throughput (cards/h)", 1, 3), ("avg_wip", "avg WIP (cards)", 1, 2),
+    ("lead_p85", "lead time p85 (h)", 1, 1), ("cycle_p85", "cycle time p85 (h)", 1, 1),
+    ("flow_eff", "flow efficiency (%)", 100, 1), ("s_up", "S_up starved (%)", 100, 1),
+    ("freeze_h", "handoff freeze (card-h)", 1, 1), ("d_cfd", "D_CFD (item-h)", 1, 0),
+    ("rework", "rework returns", 1, 0), ("block_h", "blocked (card-h)", 1, 1),
+)  # fmt: skip
+
+
+def rnd(x: Any, decimals: int, scale: float = 1) -> Any:
+    """Readable numbers for the board lab CSV; None/NaN stay empty."""
+    if x is None or (isinstance(x, float) and not math.isfinite(x)):
+        return ""
+    v = round(float(x) * scale, decimals)
+    return int(v) if decimals == 0 else v
 
 
 def clean(value: Any) -> Any:
@@ -47,23 +64,47 @@ def _error(code: str, message: str, status: int = 400) -> tuple[Response, int]:
 
 
 def build_board(req: BoardRunRequest) -> BoardConfig:
+    """Editor stages -> engine board. Engine tables are keyed by the stable stage ids; the
+    scenario's own rework rule is replaced by each stage's rework chance (DECISION_LOG B16)."""
     if req.industry_id not in tables.industries():
         raise ValueError(f"unknown industry {req.industry_id!r}")
-    base = industry_board(req.industry_id, [s.stage_id for s in req.stages], cards=req.cards)
-    by_id = {s.stage_id: s for s in req.stages}
+    kinds = {r.stage_id: r for r in tables.stages(req.industry_id)}
+    unknown = [s.kind for s in req.stages if s.kind not in kinds]
+    if unknown:
+        raise ValueError(f"unknown stage types for {req.industry_id}: {unknown}")
+    scenario = SCENARIOS[req.industry_id].model_copy(
+        update={"rework_from": None, "rework_to": None, "rework_p": 0.0}
+    )
     stages = tuple(
-        st.model_copy(update={"wip_limit": by_id[st.stage_id].wip_limit,
-                              "workers": by_id[st.stage_id].workers})
-        for st in base.stages
+        StageConfig(stage_id=s.stage_id, label=s.name, wip_limit=s.wip_limit, workers=s.seats,
+                    pen=kinds[s.kind].pen, rework_p=s.rework_pct / 100 if i else None)
+        for i, s in enumerate(req.stages)
     )  # fmt: skip
-    cfg = BoardConfig.model_validate(
-        {**base.model_dump(), "stages": [s.model_dump() for s in stages],
-         "swarming": req.swarming, "block_holds_worker": req.block_holds_worker}
+    cfg = BoardConfig(
+        industry_id=req.industry_id, stages=stages, scenario=scenario, cards=req.cards,
+        swarming=req.swarming, block_holds_worker=req.block_holds_worker,
     )  # fmt: skip
     if req.cv_stage is not None:
-        worker = demo_worker({s.stage_id: s.demo_months for s in req.stages})
-        cfg = place(cfg, cv_seat(worker, cfg, req.cv_stage, req.rule_set))
+        worker = demo_worker({s.kind: s.demo_months for s in req.stages})
+        seat = cv_seat(worker, cfg, req.cv_stage, req.rule_set,
+                       kinds={s.stage_id: s.kind for s in req.stages})  # fmt: skip
+        cfg = place(cfg, seat)
     return cfg
+
+
+def topology_hash(req: BoardRunRequest) -> str:
+    """Short hash of everything that changes the simulation except the seed. Stage names and
+    stage ids are left out, so renaming a stage keeps the hash (and the run) the same."""
+    cv_pos = None if req.cv_stage is None else [s.stage_id for s in req.stages].index(req.cv_stage)
+    data = {
+        "industry": req.industry_id, "cards": req.cards, "cv_pos": cv_pos,
+        "rule_set": req.rule_set if req.cv_stage else None, "swarming": req.swarming,
+        "block_holds_worker": req.block_holds_worker,
+        "stages": [[s.kind, s.wip_limit, s.seats, s.rework_pct,
+                    s.demo_months if req.cv_stage else 0] for s in req.stages],
+    }  # fmt: skip
+    canon = json.dumps(data, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canon.encode()).hexdigest()[:8]
 
 
 @bp.get("/health")
@@ -90,13 +131,19 @@ def create_run() -> Any:
     frames = compact_all(result.frames, tuple(ids))
     run_id = str(uuid.uuid4())
     cv = next((w for w in cfg.seats() if w.is_cv), None)
+    topo = topology_hash(req)
     payload = {
         "run_id": run_id,
         "industry_id": cfg.industry_id,
         "seed": req.seed,
+        "topology": topo,
         "cards": cfg.cards,
         "horizon_h": cfg.horizon_h,
-        "columns": [{"id": s.stage_id, "label": s.label, "pen": s.pen} for s in cfg.stages],
+        "columns": [
+            {"id": s.stage_id, "label": s.label, "pen": s.pen, "kind": r.kind,
+             "wip_limit": s.wip_limit, "seats": s.workers, "rework_pct": r.rework_pct}
+            for s, r in zip(cfg.stages, req.stages, strict=True)
+        ],
         "cv": None if cv is None else {
             "home": cv.home, "factors_milli": cv.factors_milli, "swarm_to": list(cv.swarm_to),
             "rule_set": req.rule_set,
@@ -110,7 +157,8 @@ def create_run() -> Any:
     }  # fmt: skip
     payload = clean(payload)
     with _lock:
-        _runs[run_id] = {"req": req, "cfg": cfg, "result": result, "frames": frames}
+        _runs[run_id] = {"req": req, "cfg": cfg, "result": result, "frames": frames,
+                         "topology": topo, "names": {s.stage_id: s.name for s in req.stages}}  # fmt: skip
         while len(_runs) > MAX_RUNS:
             _runs.popitem(last=False)
     return jsonify(payload)
@@ -119,47 +167,108 @@ def create_run() -> Any:
 _UUID4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 
+def _get_run(run_id: str) -> dict[str, Any] | None:
+    if not _UUID4.match(run_id):
+        return None
+    with _lock:
+        return _runs.get(run_id)
+
+
+@bp.patch("/board/runs/<run_id>/names")
+def rename_stages(run_id: str) -> Any:
+    """Display names only: the run is not repeated and its numbers do not change."""
+    run = _get_run(run_id)
+    if run is None:
+        return _error("E_NOT_FOUND", "unknown run", 404)
+    try:
+        req = RenameRequest.model_validate(request.get_json(force=True, silent=False))
+    except ValidationError as e:
+        return _error("E_VALIDATION", "; ".join(err["msg"] for err in e.errors()))
+    with _lock:
+        names = run["names"]
+        if set(req.names) - set(names):
+            return _error("E_VALIDATION", "unknown stage id")
+        names.update(req.names)
+        return jsonify({"names": dict(names)})
+
+
 @bp.get("/board/runs/<run_id>/csv")
 def run_csv(run_id: str) -> Any:
-    if not _UUID4.match(run_id):
-        return _error("E_NOT_FOUND", "unknown run", 404)
-    with _lock:
-        run = _runs.get(run_id)
+    run = _get_run(run_id)
     if run is None:
         return _error("E_NOT_FOUND", "unknown run", 404)
     table = request.args.get("table", "summary")
     cfg: BoardConfig = run["cfg"]
     result: RunResult = run["result"]
     ids = cfg.stage_ids()
-    lead = ("run_id", "industry_id")
+    names: dict[str, str] = run["names"]
+    req: BoardRunRequest = run["req"]
+    m = result.metrics
+    rows: list[dict[str, Any]]
     if table == "summary":
-        cols = header(ids, lead=lead)
-        body = table_csv(cols, [dict(zip(cols, row(result.metrics, 0, ids, (run_id, cfg.industry_id)),
-                                         strict=True))])  # fmt: skip
+        # long format: one readable row per measure (the experiment CSVs keep the wide format)
+        cols = ["metric", "value", "unit", "meaning"]
+        rows = [
+            {"metric": "run id", "value": run_id}, {"metric": "industry", "value": cfg.industry_id},
+            {"metric": "seed", "value": req.seed},
+            {"metric": "topology", "value": run["topology"], "meaning": "hash of stages, WIP, seats, rework, CV settings (not names)"},
+            {"metric": "outcome", "value": m.outcome.value},
+            {"metric": "cards done", "value": m.cards_done, "unit": "cards", "meaning": f"of {cfg.cards}"},
+            {"metric": "makespan", "value": rnd(m.makespan_h, 1), "unit": "h", "meaning": "time until the last card was done"},
+            {"metric": "throughput", "value": rnd(m.throughput_per_h, 3), "unit": "cards/h"},
+            {"metric": "average WIP", "value": rnd(m.avg_wip, 2), "unit": "cards", "meaning": "cards inside the stages, time-averaged"},
+            *({"metric": f"lead time {q}", "value": rnd(getattr(m, f"lead_{q}"), 1), "unit": "h", "meaning": "Backlog to Done"} for q in ("p50", "p85", "p95")),
+            *({"metric": f"cycle time {q}", "value": rnd(getattr(m, f"cycle_{q}"), 1), "unit": "h", "meaning": "first stage to Done"} for q in ("p50", "p85", "p95")),
+            {"metric": "flow efficiency", "value": rnd(m.flow_eff, 1, 100), "unit": "%", "meaning": "working time / lead time of finished cards"},
+            {"metric": "S_up starved", "value": rnd(m.s_up, 1, 100), "unit": "%", "meaning": "share of staffed time seats had nothing to pull"},
+            {"metric": "handoff freeze", "value": rnd(m.freeze_h, 1), "unit": "card-h", "meaning": "finished cards waiting for a downstream slot"},
+            {"metric": "D_CFD", "value": rnd(m.d_cfd, 0), "unit": "item-h", "meaning": "area between arrivals and Done"},
+            {"metric": "rework returns", "value": m.rework_count, "unit": "cards"},
+            {"metric": "blocked time", "value": rnd(m.block_h, 1), "unit": "card-h"},
+            {"metric": "Little's law gap", "value": rnd(m.littles_law_err, 4, 100), "unit": "%", "meaning": "|avg WIP x makespan - sum of cycle times| / sum of cycle times; ~0 = consistent"},
+            *({"metric": f"utilisation {names[s]}", "value": rnd(m.stage_util.get(s), 1, 100), "unit": "%", "meaning": f"busy share of home seats ({s})"} for s in ids),
+            *({"metric": f"S_up {names[s]}", "value": rnd(m.stage_s_up.get(s), 1, 100), "unit": "%", "meaning": f"starved share of home seats ({s})"} for s in ids),
+        ]  # fmt: skip
+        body = table_csv(cols, rows)
+    elif table == "stages":
+        cols = ["stageId", "stageName", "stageType", "position", "wipLimit", "seatCount",
+                "reworkPct", "topology"]  # fmt: skip
+        rows = [
+            {"stageId": s.stage_id, "stageName": names[s.stage_id], "stageType": s.kind,
+             "position": i + 1, "wipLimit": s.wip_limit, "seatCount": s.seats,
+             "reworkPct": s.rework_pct, "topology": run["topology"]}
+            for i, s in enumerate(req.stages)
+        ]  # fmt: skip
+        body = table_csv(cols, rows)
     elif table == "timeline":
-        cols = ["t", "arrived", *(f"reached__{s}" for s in ids), "done_cum",
-                *(f"wip__{s}" for s in ids), *FRAME_METRICS]  # fmt: skip
+        label = {s: f"{names[s]} ({s})" for s in ids}
+        cols = ["event", "hour", "arrived", *(f"reached {label[s]}" for s in ids), "done",
+                *(f"WIP {label[s]}" for s in ids), *(t for _, t, _, _ in TIMELINE[1:])]  # fmt: skip
         rows = []
-        for f in run["frames"]:
-            r: dict[str, Any] = {"t": float(f["t"]), "arrived": f["cfd"]["arrived"],
-                                 "done_cum": f["cfd"]["done"]}  # fmt: skip
+        for n, f in enumerate(run["frames"]):
+            r: dict[str, Any] = {"event": n, "hour": rnd(f["t"], 2), "arrived": f["cfd"]["arrived"],
+                                 "done": f["cfd"]["done"]}  # fmt: skip
             for i, s in enumerate(ids):
-                r[f"reached__{s}"] = f["cfd"]["reached"][i]
-                r[f"wip__{s}"] = f["wip"][s][0]
-            r.update({k: f["metrics"][k] for k in FRAME_METRICS})
+                r[f"reached {label[s]}"] = f["cfd"]["reached"][i]
+                r[f"WIP {label[s]}"] = f"{f['wip'][s][0]}/{f['wip'][s][1]}"
+            for key, title, scale, dec in TIMELINE[1:]:
+                r[title] = rnd(f["metrics"][key], dec, scale)
             rows.append(r)
         body = table_csv(cols, rows)
     elif table == "workers":
         states = ("busy", "swarming", "held", "wip_capped", "starved", "no_work_left")
-        cols = ["worker_id", "home", "is_cv", *(f"{s}_h" for s in states)]
+        T = m.makespan_h or 1.0
+        cols = ["seat", "home stage", "CV seat", *(f"{s} (h)" for s in states),
+                *(f"{s} (%)" for s in states)]  # fmt: skip
         rows = [
-            {"worker_id": w.worker_id, "home": w.home, "is_cv": w.is_cv,
-             **{f"{s}_h": float(result.worker_times[w.worker_id][s]) for s in states}}
+            {"seat": w.worker_id, "home stage": f"{names[w.home]} ({w.home})", "CV seat": "yes" if w.is_cv else "no",
+             **{f"{s} (h)": rnd(result.worker_times[w.worker_id][s], 2) for s in states},
+             **{f"{s} (%)": rnd(result.worker_times[w.worker_id][s] / T, 1, 100) for s in states}}
             for w in cfg.seats()
         ]  # fmt: skip
         body = table_csv(cols, rows)
     else:
-        return _error("E_VALIDATION", "table must be summary, timeline or workers")
+        return _error("E_VALIDATION", "table must be summary, stages, timeline or workers")
     name = f"proebezeit_{cfg.industry_id}_seed{run['req'].seed}_{table}.csv"
     return Response(
         body, mimetype="text/csv",

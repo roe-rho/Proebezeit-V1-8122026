@@ -20,15 +20,22 @@ interpreter is preset to `.venv`.
 
 ## Run the board lab
 
+Easiest: open `run_board_lab.py` in VS Code and press **Run** (▷), or pick the debug configuration
+**Board lab (opens browser)**. From a terminal:
+
 ```powershell
 .venv\Scripts\python -m proebezeit
 ```
 
-Open http://127.0.0.1:5173. Pick an industry, switch stages on or off (1–6), set WIP limits and
-workers per stage, optionally place a demo CV worker, then **Run simulation**. The run plays back on
-the corkboard (play / pause / step / 1× 5× 20× / scrub); live metrics and the cumulative flow diagram
-sit below the board. **Export CSV** (top right) gives the run summary, the event timeline or the worker
-time table at any point.
+Either way the server starts on http://127.0.0.1:5173 and the browser opens by itself
+(`--no-browser` to skip; if the port is taken, it only opens the browser). In **Board setup** pick a
+preset or build the stages (2–6) with WIP limit, seats and rework chance, optionally place a demo CV
+worker, then **Apply & re-run**. Click a stage name on the board to rename it (the run stays the same)
+and a seat (S1, S2, …) to inspect it. The run plays back on the corkboard (play / pause / step /
+1× 5× 20× / scrub); the metric drawers below the board (Flow, Bottlenecks & seats, Distributions) hold
+the charts, the classic Kanban metrics and the three study measures. **Glossary** (or `?`) explains every
+term. **Export CSV** gives the run summary, the event timeline, the board topology or the worker time
+table; each chart also has SVG / PNG buttons.
 
 Keys: Space or K play/pause · → step · Esc closes the drawer or menu · Enter runs the form.
 
