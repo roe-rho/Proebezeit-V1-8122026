@@ -31,6 +31,8 @@ Contrast values below were computed (WCAG 2.x relative luminance, `python`), not
 
   /* states (each also has a shape) */
   --amber-tag:   #FBE3B0;  --amber-ink: #7A4B00;  /* freeze / held — 5.9:1 */
+  /* card size badge, one ink scale (ordered, so no hue): S paper, M #E6DCC9 (ink 12.6:1),
+     L --ink-muted with paper text (7.7:1); border #C9BFAE */
   --cv-ring:     #2E7D32;  /* CV worker ring (on a paper disc) */
   --syn-ring:    #8A837C;  /* synthetic worker ring */
   --stamp:       #A3123A;  /* "NOT YET SEALED" stamp, rotated −4° */

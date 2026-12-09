@@ -159,6 +159,11 @@ table.stages input[type="checkbox"]{width:16px;height:16px;accent-color:var(--pl
 .card.cvlink::before{background:var(--pin-cv)}
 .card .top{display:flex;gap:8px;font:500 11px/1 var(--font-mono);color:var(--ink-muted)}
 .card .size{margin-left:auto;border:1px solid var(--line);padding:2px 5px;border-radius:2px;color:var(--ink)}
+/* card size: one ink scale, light to dark (ordered, so no hue: hues already mean stage and state) */
+.size.size-S{background:var(--paper);border-color:#C9BFAE;color:var(--ink)}
+.size.size-M{background:#E6DCC9;border-color:#C9BFAE;color:var(--ink)}
+.size.size-L{background:var(--ink-muted);border-color:var(--ink-muted);color:var(--paper)}
+.legend i.sz{width:auto;height:auto;border-radius:2px;border-width:1px;padding:0 4px;font-style:normal;font-family:var(--font-mono);font-size:11px;line-height:14px}
 .card .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:6px 0 8px;font:500 13px/1.3 var(--font-sans);color:var(--ink)}
 .card .state{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-muted);min-height:18px}
 .tag{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:2px;font:500 11px/1.2 var(--font-sans)}

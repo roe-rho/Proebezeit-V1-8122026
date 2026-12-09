@@ -605,7 +605,7 @@ function openList(colId, label, list, total) {
     h("ol", { class: "card-list" }, ...items.map((c) => h("li", {}, h("button", {
       type: "button", on: { click: () => openCard(c.id, document.querySelector(`.card[data-id="${c.id}"]`)) },
     }, h("span", { class: "num id", text: `#${c.id}` }), h("span", { class: "t", text: board.title(c.id) }),
-    h("span", { class: "size num", text: c.size || "" }), h("span", { class: "note", text: c.note }))))));
+    h("span", { class: `size num${c.size ? ` size-${c.size}` : ""}`, text: c.size || "" }), h("span", { class: "note", text: c.note }))))));
   openDrawer(`${total} cards`, label, body);
 }
 

@@ -2,6 +2,8 @@
 import { h, icon, clear, reducedMotion } from "./dom.js";
 import { fmt1 } from "./format.js";
 
+const SIZE_NAME = { S: "Small card", M: "Medium card", L: "Large card" };
+
 const MAX_VISIBLE = 4;
 const ROT = [-0.6, 0.5, -0.3, 0.8]; // degrees, fixed list (DESIGN.md: never more than 1°)
 const WORKER_WORDS = {
@@ -192,7 +194,7 @@ export class Board {
     const label = `Card ${c.id}, size ${c.size}, ${this.stateText(c, colId, frame)}`;
     el.setAttribute("aria-label", label);
     el.replaceChildren(
-      h("span", { class: "top" }, h("span", { text: `#${c.id}` }), h("span", { class: "size", text: c.size })),
+      h("span", { class: "top" }, h("span", { text: `#${c.id}` }), h("span", { class: `size size-${c.size}`, text: c.size, title: SIZE_NAME[c.size] })),
       h("span", { class: "t", text: this.title(c.id) }),
       h("span", { class: "state" }, ...this.stateLine(c, colId, frame)),
     );
