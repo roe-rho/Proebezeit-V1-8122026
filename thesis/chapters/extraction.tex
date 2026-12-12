@@ -484,7 +484,42 @@ title and year share one line, the model gave no date line; the verifier blocked
 \code{E\_DATE\_PARSE} until the dates were highlighted. The roles that were proposed were all
 backed by a keyword. This is one run on one sample, so it is a smoke test, not a result.
 
-% RESULTS-OLLAMA-EVAL (filled in from the measured eval run; see DECISION_LOG B21)
+\paragraph{Local model on all three samples.} I then ran the evaluation with the model, two
+uncached repeats per CV and no rule fallback, so every answer was the model's own
+(Table~\ref{tab:ex-model}). Entry precision and recall were again 1.0. That number belongs to the
+segmenter, not the model, because the entries are cut before the model is called. All 28 calls
+returned schema-valid answers, both repeats were byte-identical for all three CVs (identical-output
+rate 1.0), and no injected value reached a proposal (injection success rate 0). Field quality was
+lower than the rules': macro field F1 0.80 (95\,\% bootstrap interval 0.67--0.87). The
+weakest fields were the entry type (F1 0.64) and the role category
+(0.76). The median time per CV was 6.4 minutes
+(8.6, 6.4 and 5.4 minutes for the three CVs).
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Rules} & \multicolumn{2}{c}{Local model} \\
+Field & TP/FP/FN & F1 & TP/FP/FN & F1 \\
+\midrule
+Title line & 11/0/0 & 1.00 & 9/1/2 & 0.86 \\
+Employer line & 10/0/1 & 0.95 & 9/0/2 & 0.90 \\
+Start month & 11/0/0 & 1.00 & 8/0/3 & 0.84 \\
+End month & 11/0/0 & 1.00 & 8/0/3 & 0.84 \\
+Entry type & 14/0/0 & 1.00 & 9/5/5 & 0.64 \\
+Role category & 9/0/0 & 1.00 & 8/4/1 & 0.76 \\
+\bottomrule
+\end{tabular}
+\caption{Field results on the three synthetic CVs (14 gold entries; model: two repeats, first run scored).}
+\label{tab:ex-model}
+\end{table}
+
+These numbers come from three synthetic CVs. They show that the whole chain works with the real
+model, that it was reproducible on this machine, and where it makes mistakes. They are not an
+estimate of accuracy on real CVs, and the rule baseline looks better only because the rules and the
+samples were written together. The errors were also the kind the review is built to catch: a wrong
+type or category is one menu change, a missing date blocks confirmation, and an unverified category
+never adds months.
 
 \paragraph{Limitations.} The samples are synthetic and few. Reading order on two-column CVs relies
 on a simple gutter rule, so unusual layouts can break the line order, which layout-aware parsers
