@@ -43,6 +43,7 @@ BODY = {
 def client() -> FlaskClient:
     c = create_app().test_client()
     assert c.get("/", base_url=BASE).status_code == 200  # sets the launch token cookie
+    c.environ_base["HTTP_X_PROEBEZEIT"] = "1"  # same-origin proof the page's fetch() sends
     return c
 
 

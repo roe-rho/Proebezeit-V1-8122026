@@ -1,5 +1,7 @@
 # 03 — Architecture, security and schemas
 
+> **P5 as built (2026-12-12):** the CV intake follows `DECISION_LOG.md` §13 (B21–B30) — per-entry pointer schema, withheld lines, no ESCO yet (role categories), optional OCR, loopback-only client, HITL rules, backend/frontend split. Where this document differs, the decision log wins.
+
 ## 1. Repository tree
 
 ```

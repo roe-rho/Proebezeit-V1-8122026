@@ -1,0 +1,30 @@
+Alex Beispiel
+E-Mail: alex.beispiel@example.org
+Telefon: +49 30 1234567
+Musterstraße 1, 10115 Berlin
+
+BERUFSERFAHRUNG
+
+03/2021 – heute  Softwareentwickler (Backend)
+Beispiel Software GmbH, Berlin
+- Entwicklung von REST-Schnittstellen in Python und Java
+- Code-Reviews und Einarbeitung neuer Teammitglieder
+
+09/2018 – 02/2021  QA-Tester
+Muster Systems AG, Potsdam
+- Testautomatisierung mit Selenium
+- Erstellung von Testplänen für Releases
+
+2017  Praktikum IT-Support
+Stadtwerke Beispielstadt
+- Ticketbearbeitung im Helpdesk
+
+AUSBILDUNG
+
+10/2014 – 09/2018  B.Sc. Informatik
+Hochschule Beispielstadt
+- Schwerpunkt Softwaretest und Qualitätssicherung
+
+KENNTNISSE
+Python ●●●●○, Java ●●●○○, SQL, Docker, Git
+Englisch fließend, Deutsch Muttersprache

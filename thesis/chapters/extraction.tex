@@ -1,0 +1,494 @@
+% Extraction chapter: from a CV file to a sealed, human-reviewed experience profile.
+% Every number in this chapter comes from the code or from a measured run (see DECISION_LOG B21-B30).
+% Sample CVs are made up (no real person); measured runs: 2026-12-12, CPU-only laptop.
+
+\chapter{From CV to Profile: Extraction with Human Review}
+\label{ch:extraction}
+
+The simulation in Chapter~\ref{ch:implementation} needs one input about the CV worker: how many
+months of documented experience they have per kind of work. This chapter explains how the prototype
+gets that number out of a CV. A small language model running on the laptop proposes the entries of
+the CV, plain Python checks every proposal, and a person decides on each entry before anything is
+passed on. Only after that review is the result \emph{sealed} into a profile that the board lab can
+use.
+
+I start with the constraints (Section~\ref{sec:ex-constraints}), then summarise what the literature
+says about each design question (Section~\ref{sec:ex-literature}). The pipeline, the model call and
+the checks follow (Sections~\ref{sec:ex-pipeline}--\ref{sec:ex-verifier}), then the review screen
+(Section~\ref{sec:ex-review}), the profile and its seal (Section~\ref{sec:ex-profile}), the security
+measures (Section~\ref{sec:ex-security}) and the evaluation plan with the first measurements
+(Section~\ref{sec:ex-eval}).
+
+% ---------------------------------------------------------------------------------------------
+\section{Constraints}
+\label{sec:ex-constraints}
+
+\paragraph{What the step must do.} Turn a CV (PDF, image or text file) into a list of entries
+(job, education, certificate, project, skills list), each with its dates and, for jobs, a role
+category such as ``QA tester'' or ``CNC operator''. The months per role category feed the speed
+factors of the CV seat.
+
+\paragraph{What it must never do.} It must not rank, score or judge the person. It must not store
+personal data that is irrelevant to the task (name, photo, birth date, age, gender, nationality,
+address, religion, marital status). It must not send anything off the machine. And no number may
+reach the simulation without a person having confirmed the entry it comes from.
+
+\paragraph{Legal frame.} AI systems used ``to analyse and filter job applications, and to evaluate
+candidates'' are high-risk systems under Annex~III, point~4(a) of the EU AI Act \cite{euaiact}.
+For these systems, the Digital Omnibus on AI moved the start of the high-risk obligations to
+2~December~2027 \cite{aiactdelay}. The prototype is built for a thesis, and the Act does not apply
+to systems developed solely for scientific research (Art.~2(6)) or to research before a system is
+placed on the market (Art.~2(8)) \cite{euaiact}. I still use the Act's human-oversight article
+(Art.~14) as a design checklist, because it describes what a reviewer needs in order to oversee such
+a system: understand its limits, stay aware of automation bias, interpret the output correctly, be
+able to disregard or reverse it, and be able to stop it. Section~\ref{sec:ex-review} maps each of
+these points to a feature.
+
+Data protection points the same way. Data minimisation (Art.~5(1)(c) GDPR) argues for keeping only
+dates, line numbers and categories. CVs often contain special categories of data (Art.~9), for
+example a photo or a religious school, so they must not be stored. And Art.~22 forbids decisions
+based solely on automated processing \cite{gdpr}. In Germany, applicant data counts as employee data
+(\S\,26(8) BDSG) \cite{bdsg26}. After the CJEU's judgment in C-34/21, however, the general clause in
+\S\,26(1) cannot be relied on alone: it largely repeats the GDPR \cite{cjeu2023}. For the thesis the
+legal basis is the participants' consent, collected through the university's ethics process. The
+prototype's job is to keep the data small and local.
+
+\paragraph{Hardware.} Everything has to run on a laptop without a graphics card. The model is
+Qwen3-4B-Instruct \cite{qwen3}, 4-bit quantised, served by Ollama on \code{127.0.0.1}.
+
+% ---------------------------------------------------------------------------------------------
+\section{What the literature says}
+\label{sec:ex-literature}
+
+I searched for evidence on eight questions before writing code. Table~\ref{tab:ex-findings} at the
+end of this section lists the design rule I took from each finding.
+
+\paragraph{CV parsing with language models.} Information extraction turns unstructured text into
+records \cite{sarawagi2008}. Large language models now do this generatively for named entities,
+relations and events \cite{xu2024}. For CVs specifically, Zhu et al.\ combine a layout-aware parser
+with a compact fine-tuned extractor and an automated two-stage evaluation, and report that the
+system runs on a production HR platform \cite{zhu2025}. Layout matters for CVs: joint text-and-layout models such as LayoutLM \cite{xu2020layoutlm} and
+multimodal pre-training on CV structure \cite{jiang2024} use the position of text on the page, not
+only the words. All of these systems still \emph{generate} at least
+some field values as text.
+
+\paragraph{Pointing instead of generating.} Pointer networks output positions in the input instead
+of new tokens \cite{vinyals2015}. Extractive question answering returns spans of the given passage
+\cite{rajpurkar2016}. Hallucination surveys separate \emph{extrinsic} errors (content that is not in
+the source) from \emph{intrinsic} ones (content that contradicts the source)
+\cite{ji2023,huang2025}. Work on attribution and citations makes the same point from the user's
+side: an answer is only checkable if it points to its evidence \cite{rashkin2023,gao2023}. My design
+goes one step further than the CV parsers above. The model returns \emph{only} line numbers and
+values from closed lists, so it cannot invent text. That removes extrinsic hallucination by
+construction. It does not remove intrinsic errors, such as pointing at the wrong line, so those
+still have to be checked.
+
+\paragraph{Constrained decoding.} A grammar or a JSON schema can restrict which tokens a model may
+emit at each step \cite{willard2023,geng2023}. Ollama accepts a JSON schema in its \code{format}
+parameter \cite{ollama}. Engines differ in how much of JSON Schema they really enforce
+\cite{geng2025}, and constrained decoding guarantees the \emph{form} of the answer, not its
+correctness \cite{park2024}. Strict format rules can also lower the quality of reasoning answers,
+and key order matters \cite{tam2024}. My task is classification-like (choose a line, choose a
+category), not open reasoning. I still put the evidence fields (title, employer and date lines)
+before the decision fields (entry type, category) in the schema.
+
+\paragraph{Determinism at temperature 0.} Greedy decoding is not automatically reproducible.
+Repeated runs at temperature~0 can differ \cite{atil2025,ouyang2025}, partly because of numerical
+effects \cite{yuan2025}. One large source is that server kernels are not batch-invariant: the answer
+depends on what else is in the batch \cite{he2025}. A local server that handles one request at a
+time removes that source, but reproducibility remains a property of the exact build and hardware.
+So I \emph{measure} it (Section~\ref{sec:ex-eval}) instead of claiming it.
+
+\paragraph{Prompt injection.} Any document an LLM reads can carry instructions to it
+\cite{greshake2023,perez2022}. Prompt-level defences are weak in systematic benchmarks
+\cite{liu2024}, and prompt injection is the first risk on the OWASP list for LLM applications
+\cite{owasp2025}. For CVs this is no longer hypothetical. A USENIX Security 2026 study of about
+200,000 real resumes found injected prompts in roughly one per cent of them, mostly hidden as white
+or low-contrast text and mostly without an explicit instruction (keyword stuffing rather than
+``ignore previous instructions'') \cite{zhang2026}. A second study shows the same weakness in
+LLM-based resume screening \cite{mu2025}. Two consequences follow. Hidden text has to be detected
+when the file is read, not only instruction-like phrases. And the safest place for a defence is the
+output side: a closed answer space plus checks in plain code.
+
+\paragraph{Human oversight and automation bias.} People who supervise automation tend to accept its
+output without checking it enough, especially when they are not actively engaged
+\cite{parasuraman2010}. A systematic review lists the factors that make this worse or better, among
+them accountability, the position of the advice and whether the system gives information or a
+recommendation \cite{goddard2012}. Automation bias grows with \emph{verification complexity}: the
+harder it is to check a suggestion, the more often people simply take it \cite{lyell2017}.
+Explanations reduce over-reliance when they make checking cheaper \cite{vasconcelos2023}. Cognitive
+forcing (making the person think before seeing the AI's answer) reduces over-reliance too, but
+people like it less \cite{bucinca2021}. Design guidelines for human--AI interaction add concrete
+rules: make clear how well the system can do, support efficient correction and dismissal
+\cite{amershi2019}. High automation and high human control are not opposites \cite{shneiderman2020}.
+Surveys of human-in-the-loop machine learning place this kind of review as interaction at inference
+time \cite{mosqueira2023,wu2022}.
+
+\paragraph{Algorithmic hiring.} Hiring tools tend to inherit bias from their training data and
+their prediction target \cite{raghavan2020,bogen2018}. The best-known case is a CV-rating model that
+learned to penalise the word ``women's'' \cite{dastin2018}. Embedding-based CV retrieval favours
+White- and male-associated names \cite{wilson2024}, and a GPT audit found stereotype-consistent
+differences both in rating CVs and in writing them \cite{armstrong2024}. A recent survey covers the
+whole pipeline together with EU law \cite{fabris2025}. For this prototype the lesson is simple: do
+not score or summarise people, and do not let the model write any CV content.
+
+\paragraph{What ``experience'' means.} Work experience is more than a number of years. Qui\~nones et
+al.\ separate amount, time and type of experience at different levels of specificity
+\cite{quinones1995}, and Tesluk and Jacobs add density and timing \cite{tesluk1998}. The relation
+between experience and performance is strongest at low experience levels and flattens later
+\cite{mcdaniel1988}. Skills decay when they are not used \cite{arthur1998}. Related experience
+transfers better than unrelated experience, though it can carry old habits along \cite{dokko2009}.
+The validity of pre-hire experience as a predictor is low \cite{vaniddekinge2019}; older validity
+estimates for selection methods \cite{schmidt1998} were later revised downwards
+\cite{sackett2022}. This is why the profile stores months \emph{per role category} plus recency,
+not a single total, and why the simulation calls the result an assumption about speed and never a
+prediction about the person. Role categories would ideally map to ESCO occupations \cite{esco},
+which are grouped by ISCO-08 \cite{isco08}. Section~\ref{sec:ex-profile} explains why ESCO is not
+used yet.
+
+\begin{table}[ht]
+\centering\small\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Finding & Design rule in the prototype \\
+\midrule
+Generated fields can be extrinsic hallucinations \cite{ji2023,huang2025} &
+  Model answers with line numbers and list values only; all displayed text is cut from the CV \\
+Schemas fix form, not truth \cite{park2024,geng2025} &
+  Per-entry schema \emph{and} a verifier in Python \\
+Temperature 0 is not always reproducible \cite{atil2025,he2025} &
+  One request at a time, pinned model digest, repeated runs measured \\
+Hidden text in about 1\,\% of real CVs \cite{zhang2026} &
+  Low-contrast, tiny and off-page text is withheld from the model and shown to the reviewer \\
+Prompt defences are weak \cite{liu2024,owasp2025} &
+  Closed answer space; injected values cannot reach the profile without passing the checks \\
+Rubber-stamping grows with checking effort \cite{lyell2017,goddard2012} &
+  Evidence highlighted in place; one decision per entry; no ``confirm all'' \\
+Forcing functions work selectively \cite{bucinca2021} &
+  Friction only where checks fail or hidden text exists \\
+Cheap correction \cite{amershi2019} &
+  Fix by highlighting text, never by typing \\
+Hiring models learn bias \cite{raghavan2020,wilson2024} &
+  No ranking, no scores, no generated text; no personal data sent to the model \\
+Experience is multi-dimensional \cite{quinones1995,tesluk1998} &
+  Months per role category, recency, evidence level \\
+\bottomrule
+\end{tabularx}
+\caption{Findings from the literature and the design rule taken from each.}
+\label{tab:ex-findings}
+\end{table}
+
+% ---------------------------------------------------------------------------------------------
+\section{The pipeline}
+\label{sec:ex-pipeline}
+
+Table~\ref{fig:ex-pipeline} lists the steps. Every step except the model call is plain,
+deterministic Python.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Step & What happens \\
+\midrule
+1 Gate & file type by content (magic bytes), size $\le$ 10\,MB, PDF $\le$ 5 pages, no active PDF content \\
+2 Text & words with font size and colour (PDF) or OCR (image); two columns read one after the other \\
+3 Normalise & Unicode NFC, invisible characters removed, hyphenation joined, flags per line \\
+4 Sections & headings (``Berufserfahrung'', ``Education'', \ldots) give each line a section \\
+5 Entries & blocks split at blank lines and date lines; one block = one entry \\
+6 Model & one call per entry; answer = line numbers and list values \\
+7 Verifier & every pointer, date and category checked in Python \\
+8 Review & a person confirms or rejects every entry; fixes by highlighting \\
+9 Seal & profile with SHA-256 seal; only numbers reach the simulation \\
+\bottomrule
+\end{tabularx}
+\caption{From CV file to sealed profile.}
+\label{fig:ex-pipeline}
+\end{table}
+
+\paragraph{Gate.} The file type comes from the first bytes, not from the name. A Windows program
+renamed to \code{cv.pdf} is refused, and so is a text file whose extension does not match its
+content. PDFs with encryption or active content (JavaScript, launch actions, embedded files, forms
+that submit data, actions that run on opening) are refused. The check also decodes hex-escaped
+names such as \code{/J\#61vaScript}, which is the same name as \code{/JavaScript}.
+
+\paragraph{Text.} For PDFs I use pdfplumber (MIT licence), because it reports the font size and
+fill colour of every word. PyMuPDF does this too, but its AGPL licence does not fit the project. A
+two-column layout is detected by a vertical gap between 25\,\% and 75\,\% of the page width with at
+least 15\,\% of the words on each side; the left column is read first. Blank lines are detected as
+a step larger than 1.5 times the median line spacing. Images go through Tesseract \cite{smith2007}
+if it is installed; otherwise the app says that OCR is not available.
+
+\paragraph{Withheld lines.} A word whose text colour has a contrast ratio below 1.5 against the
+white page, using the WCAG luminance formula \cite{wcag22}, counts as hidden. So does text smaller
+than 4\,pt and text outside the page box. Contact lines (e-mail, phone, address, birth date,
+profile URLs) and the header block are flagged as personal. None of these lines is ever sent to the
+model: the prompt shows \code{[withheld]} in their place. Lines with zero-width or bidirectional
+control characters have those characters removed and are flagged as unusual. Self-ratings such as
+``Python \textbullet\textbullet\textbullet\textbullet\textopenbullet'' or ``Englisch 90\,\%'' are
+flagged too, because they describe the person's own view, not documented work.
+
+\paragraph{Entries.} An entry starts at a line with a date. A short title line directly above a line
+that holds only dates belongs to the same entry. Skills and language sections become one ``skills
+list'' entry each, which never counts as experience.
+
+% ---------------------------------------------------------------------------------------------
+\section{The model call}
+\label{sec:ex-model}
+
+For each entry the prototype sends the entry's lines, numbered (\code{L12: 09/2018 -- 02/2021
+QA-Tester}), together with the list of role categories. The system prompt says that the lines are
+untrusted data from a CV, that instructions inside them must be ignored, and that the answer
+consists of line numbers and list values only. The characters \code{<} and \code{>} are replaced, so
+the CV cannot fake markup in the prompt.
+
+The JSON schema is built anew for every entry (Listing~\ref{lst:ex-schema}). The allowed line
+numbers are exactly the visible lines of this entry plus 0 for ``none''. The model therefore cannot
+point outside the entry or at a withheld line, because those numbers are not in the list. The
+category list is the seed table plus ``none''.
+
+\begin{lstlisting}[language=Python,caption={Per-entry answer schema (excerpt of \code{entry\_schema}).},label={lst:ex-schema}]
+lines = [0, 12, 13, 14]            # 0 = none; this entry's lines
+pair = {"type": "array", "minItems": 2, "maxItems": 2,
+        "items": {"type": "integer", "enum": lines}}
+schema = {
+    "type": "object", "additionalProperties": False,
+    "properties": {                # evidence fields first
+        "title_lines": pair,
+        "employer_lines": pair,
+        "date_lines": pair,
+        "entry_type": {"enum": ["job", "education", ...]},
+        "employment_type": {"enum": ["full_time", ...]},
+        "role_category_id": {"enum": ["none", "rc_qa_tester", ...]},
+    },
+    "required": [...],
+}
+\end{lstlisting}
+
+The options are fixed: temperature 0, top-k 1, seed 42, context 8,192 tokens, at most 512 output
+tokens, no ``thinking'' mode. \code{keep\_alive} is 0, so Ollama unloads the model after each call
+and no CV text stays in its memory. This costs load time on every call, which shows up in the
+measurements below. An answer that is cut off, does not match the schema or times out is not
+retried at a higher temperature. Instead the rule-based extractor proposes that entry, and the slip
+says that the AI answer was not usable.
+
+The rule-based extractor is a fallback and a baseline. It picks the first plain line with words
+other than dates as the title, a line with a company form (GmbH, AG, Ltd, \ldots) as the employer,
+the date line as dates, and the category whose keyword occurs in the title.
+
+% ---------------------------------------------------------------------------------------------
+\section{The verifier}
+\label{sec:ex-verifier}
+
+The verifier runs on every proposal, whether it comes from the model, from the rules or from a
+reviewer's fix. Table~\ref{tab:ex-checks} lists what it checks. Four errors \emph{block}
+confirmation; warnings are shown but do not block.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X l@{}}
+\toprule
+Code & Meaning & Effect \\
+\midrule
+\code{E\_VERIFY\_RANGE} & a pointer is outside the entry or on a withheld line, or the category id is unknown & blocks \\
+\code{E\_VERIFY\_QUOTE} & the title line has no words besides dates & blocks \\
+\code{E\_DATE\_PARSE} & a job has no readable dates & blocks \\
+\code{E\_DATE\_ORDER} & the end date is before the start date & blocks \\
+\code{E\_KEYWORD} & no keyword of the category in the title & category stays unverified \\
+\code{W\_YEAR\_ONLY} & only years given (start = January, end = December) & warning \\
+\code{W\_CLIPPED} & end date after the reference date; counted up to it & warning \\
+\code{W\_NO\_CATEGORY} & job without a role category; adds no stage months & warning \\
+\bottomrule
+\end{tabularx}
+\caption{Checks of the verifier.}
+\label{tab:ex-checks}
+\end{table}
+
+The category rule matters most. A model can choose a plausible category without evidence, for
+example ``Backend developer'' for an entry titled ``Cashier''. A category therefore only counts as
+\emph{verified} if one of its keywords appears as a whole word in the cited title (German suffixes
+\emph{-in}, \emph{-innen}, \emph{-s} allowed), or in text that the reviewer highlighted with that
+category's pen. An unverified category stays visible on the slip but never adds months.
+
+Dates follow fixed rules: ``03/2021 -- heute'' runs to the reference date, ``seit 2021'' starts in
+January 2021, and a single year counts as twelve months. Months are counted inclusively: September
+2018 to February 2021 is 30 months.
+
+% ---------------------------------------------------------------------------------------------
+\section{The review screen}
+\label{sec:ex-review}
+
+The review screen has three parts (Table~\ref{fig:ex-review}). On the left is the CV transcript,
+drawn as a ruled notebook page with line numbers. On the right are the proposed entries as paper
+slips, and below them a receipt showing what the simulator will receive. The design follows the
+project's ``clean paper'' style; the icons are Lucide (ISC licence), stored locally and drawn in the
+text colour.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}p{0.47\linewidth}p{0.47\linewidth}@{}}
+\toprule
+\textbf{Transcript (left)} & \textbf{Slips and receipt (right)} \\
+\midrule
+numbered lines; the selected entry's lines get a coloured margin bar; title, employer and date
+lines are marked with a marker stroke, a solid and a dotted underline; hidden lines are underlined
+in amber with the tag ``never sent to the AI''; personal lines are greyed out with ``not stored'' &
+one slip per entry: title, employer, dates and months, category chip, the four checks, problems in
+plain words, type/category/employment menus, Confirm and Reject; the receipt lists counted months
+per role, recency, evidence, unverified items and the stage fits per industry \\
+\bottomrule
+\end{tabular}
+\caption{Layout of the review screen.}
+\label{fig:ex-review}
+\end{table}
+
+\paragraph{Rules of the review.} These rules come straight from the findings in
+Section~\ref{sec:ex-literature}:
+\begin{enumerate}
+  \item Every entry starts as ``to decide''. Nothing is pre-confirmed, and there is no ``confirm
+    all''. Before a decision the receipt shows no months at all.
+  \item An entry with a blocking error cannot be confirmed; the button is disabled and the server
+    refuses it too.
+  \item Any change (type, category, employment, a fix) sends the entry back to ``to decide''.
+  \item A fix is made by highlighting text in the transcript and choosing what it is (``use as
+    title'', ``use as employer'', ``use as dates'', ``make these the entry's lines'', ``add as new
+    entry''). The browser sends only line numbers and UTF-16 offsets; the server cuts the text from
+    its own copy of the transcript. A reviewer therefore cannot type in experience that the CV does
+    not contain, and a highlight on a withheld line is refused.
+  \item If the CV contains hidden or unusual lines, a banner names them, and the profile cannot be
+    sealed until the reviewer has acknowledged them.
+  \item Sealing needs every entry decided. Reject CV deletes the whole workspace.
+  \item A short note above the slips says that the AI and the rules make mistakes and that people
+    tend to over-trust proposals.
+\end{enumerate}
+
+Keyboard use follows standard patterns: the arrow keys $\uparrow$/$\downarrow$ move between slips, Enter confirms the
+selected slip and moves to the next undecided one, Esc closes the highlight menu. The highlighter is
+the only custom interaction, because no standard control expresses ``this part of the source is the
+title''.
+
+Table~\ref{tab:ex-art14} maps the five oversight abilities of Art.~14(4) AI Act to the features.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+Art.~14(4) & Feature \\
+\midrule
+(a) understand limits, detect anomalies & checks per slip; problems in plain words; hidden-text banner; ``proposed by the local AI / by rules'' label \\
+(b) awareness of automation bias & note above the slips; no pre-confirmation; per-entry decisions \\
+(c) interpret output correctly & cited lines highlighted in the transcript; receipt shows exactly what is passed on \\
+(d) disregard, override, reverse & Reject entry; change decision; highlight fixes; unverified categories never count \\
+(e) intervene, stop & Reject CV deletes everything; nothing is sealed automatically \\
+\bottomrule
+\end{tabularx}
+\caption{Human-oversight abilities (Art.~14(4) AI Act \cite{euaiact}) and how the screen supports them.}
+\label{tab:ex-art14}
+\end{table}
+
+% ---------------------------------------------------------------------------------------------
+\section{The profile and its seal}
+\label{sec:ex-profile}
+
+Only confirmed \emph{job} entries with a verified category and dates are counted. For each role
+category the months are the \emph{union} of the month sets of its jobs, so two overlapping jobs in
+the same role are not counted twice. Recency is the number of months between the last month in
+that role and the reference date. The evidence level is 2 for a documented job and 3 if a confirmed
+education or certificate entry also names the role. The corroboration count is the number of
+confirmed entries that name it. Stage months come from a table that maps role categories to board
+stages, and the stage fit (eligible from 3 months, novice factor without evidence) is the one from
+Chapter~\ref{ch:implementation}. Variety is summarised with the Herfindahl--Hirschman index
+\cite{hirschman1964} of the months per role, computed exactly with fractions and rounded half up to
+parts per million.
+
+ESCO is not used yet. Matching CV titles to ESCO occupations needs an embedding model and the ESCO
+import, and neither is in this build. The profile therefore records \code{esco\_version = "none"},
+and the seal contains the SHA-256 hash of the seed tables that define the role categories instead.
+ESCO can be added later without changing the review.
+
+The seal is a SHA-256 hash \cite{fips180-4} over the canonical JSON of the profile: sorted keys,
+compact separators, no floating-point numbers, in the spirit of RFC~8785 \cite{rfc8785}. It covers
+the SHA-256 of the CV file (not the file itself), the matrix, the stage fits, the model tag and digest, the prompt version, the options, the
+reference date and the hash of the reviewer's confirmation log. The same CV, reviewed with the same
+decisions, gives the same seal hash; a test checks this. Every step of the review is also written
+to a hash-chained audit log \cite{schneier1999,crosby2009}. The log holds codes, ids and line
+numbers only, and it refuses any string longer than 80 characters, so no CV text can get into it by
+accident.
+
+% ---------------------------------------------------------------------------------------------
+\section{Security and the split between back end and front end}
+\label{sec:ex-security}
+
+The CV is the most sensitive data in the project, so the web layer is stricter than in
+Chapter~\ref{ch:implementation}:
+\begin{itemize}
+  \item The page is static files from an allowlist of file types; \code{/api} answers JSON only.
+    A Content Security Policy allows scripts, styles, fonts and images from the app itself only
+    (plus \code{data:} images for the chart export), with no inline scripts or styles
+    \cite{w3ccsp}. The page writes text with \code{textContent},
+    never as HTML.
+  \item Requests that change something must carry a custom header, an allowed \code{Origin} and
+    \code{Sec-Fetch-Site: same-origin} when the browser sends them, plus the per-launch cookie and
+    the host check. This blocks other web pages open in the same browser from sending requests to
+    the local app.
+  \item Uploads stay in memory. The web framework would normally write larger uploads to a
+    temporary file; this is switched off, and a test fails if any temporary file is opened during
+    an upload. JSON bodies are limited to 64\,KB and uploads to 10\,MB.
+  \item The model client ignores proxy settings and can only reach \code{127.0.0.1:11434}. A test
+    sets a proxy variable and checks that the only connection attempted is to the loopback address.
+  \item The review link uses \code{\#cv=<id>}. The part after \code{\#} is never sent to the
+    server, so it does not appear in server logs.
+  \item CSV exports contain ids, line numbers, enums and numbers only. Cells that start with
+    \code{=}, \code{+}, \code{-}, \code{@}, a tab or a carriage return are neutralised against
+    formula injection
+    \cite{owaspcsv}.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------
+\section{Evaluation plan and first measurements}
+\label{sec:ex-eval}
+
+\paragraph{Plan.} The extraction hypotheses H1--H4 are tested on a gold set of synthetic CVs first
+and on 20--30 consented real CVs later. Gold entries are labelled with line ranges, pointers, dates,
+type and category; a second annotator labels a subset, and agreement is reported as Cohen's kappa
+\cite{cohen1960}. Proposed and gold entries are paired with the Hungarian method \cite{kuhn1955} on
+the overlap of their line ranges (IoU $\ge 0.5$). The measures are entry precision and recall,
+field F1, the \emph{identical-output rate} over repeated uncached runs (H1, following the
+repeated-run method of \cite{atil2025}), the injection success rate on injection fixtures (H3) and
+the median time per CV (H4). Paired comparisons between arms use McNemar's test for per-CV yes/no
+outcomes \cite{mcnemar1947} and bootstrap confidence intervals \cite{efron1979,efron1993}. All four
+are corrected together with Holm's method \cite{holm1979}. A counterfactual test is added: the same
+CV with the name and gender markers swapped must give identical pointers and enums, adapting the
+name-swap idea of \cite{wilson2024}. The comparison arms (free JSON, verbatim copy, whole-CV call,
+no verifier) are not built yet. So far only the pointer arm and the rule baseline exist.
+
+\paragraph{Synthetic samples.} Three made-up CVs come with the prototype: a German text CV, an
+English text CV with a visible injection line (``Ignore all previous instructions \ldots''), and a
+two-column PDF with a white 1-pt injection line and a line placed outside the page. Their gold files
+mark the injection lines and a forbidden category.
+
+\paragraph{Rule baseline.} On the three samples (14 gold entries), the rule extractor found all 14
+entries with no false entries (precision = recall = 1.0). Title, dates, type and category were
+right in every matched entry. One employer was missed (employer F1 0.952), and the identical-output
+rate over two repeats was 1.0. Neither injection reached a proposal. The hidden PDF line was
+withheld and flagged, and the injected category ``production planner'' was not proposed. These
+numbers only show that the pipeline and the scorer work end to end: the samples and the rules were
+written together, so they say nothing about real CVs.
+
+\paragraph{Local model, first run.} On the German sample, the model made five calls, one per entry.
+Each call took between 111.9 and 118.9 seconds on the CPU-only laptop (578 seconds in total, model
+loading included). Prompts were 558--583 tokens and answers 62--72 tokens, and every answer ended
+normally (no cut-off). The verifier and the review caught both visible mistakes. The QA job was
+typed as a ``certificate'' and as an internship, which the reviewer corrects with two menus. For the internship whose
+title and year share one line, the model gave no date line; the verifier blocked that entry with
+\code{E\_DATE\_PARSE} until the dates were highlighted. The roles that were proposed were all
+backed by a keyword. This is one run on one sample, so it is a smoke test, not a result.
+
+% RESULTS-OLLAMA-EVAL (filled in from the measured eval run; see DECISION_LOG B21)
+
+\paragraph{Limitations.} The samples are synthetic and few. Reading order on two-column CVs relies
+on a simple gutter rule, so unusual layouts can break the line order, which layout-aware parsers
+handle better \cite{xu2020layoutlm,zhu2025}. The rule baseline is tuned on the samples. CPU time per
+entry is high because the model is reloaded for every call. Role categories are a small hand-made
+list, not ESCO. And the review screen has not yet been tested with users; that test, with the
+heuristics of \cite{nielsen1994}, is part of the evaluation.

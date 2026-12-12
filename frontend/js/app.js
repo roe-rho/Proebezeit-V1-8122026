@@ -10,7 +10,9 @@ const state = { presets: null, run: null, i: 0, playing: false, speed: 1, clock:
 
 // ------------------------------------------------------------------ api
 async function api(path, options = {}) {
-  const res = await fetch(path, { credentials: "same-origin", ...options });
+  // X-Proebezeit proves a same-origin caller on state-changing requests (security.py, B28)
+  const headers = { "X-Proebezeit": "1", ...(options.headers || {}) };
+  const res = await fetch(path, { credentials: "same-origin", ...options, headers });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.message || `Request failed (${res.status})`);
   return body;

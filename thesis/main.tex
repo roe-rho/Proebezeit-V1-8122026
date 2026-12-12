@@ -1,4 +1,5 @@
-% Proebezeit - thesis sources (only the implementation chapter is written here so far).
+% Proebezeit - thesis sources (implementation and extraction chapters written so far).
+% References: edit thesis/bib/sources.tex, then run python scripts/build_references.py
 % Build: latexmk -pdf main.tex   (or pdflatex main.tex twice)
 \documentclass[12pt,a4paper,oneside,parskip=half,bibliography=totoc]{scrreprt}
 
@@ -12,6 +13,7 @@
 \usepackage{tabularx}
 \usepackage{xcolor}
 \usepackage{listings}
+\usepackage{cite}  % IEEE: sorted, compressed numbers [3], [5]--[7]
 \usepackage[hidelinks]{hyperref}
 
 \definecolor{codebg}{HTML}{FAF7F0}
@@ -47,19 +49,11 @@
 \tableofcontents
 
 \input{chapters/implementation}
+\input{chapters/extraction}
 
-\begin{thebibliography}{9}
-\bibitem{little1961} J.\,D.\,C. Little. A proof for the queuing formula $L = \lambda W$.
-  \emph{Operations Research}, 9(3):383--387, 1961.
-\bibitem{anderson2010} D.\,J. Anderson. \emph{Kanban: Successful Evolutionary Change for Your
-  Technology Business}. Blue Hole Press, 2010.
-\bibitem{vacanti2015} D.\,S. Vacanti. \emph{Actionable Agile Metrics for Predictability}.
-  ActionableAgile Press, 2015.
-\bibitem{efron1993} B. Efron and R.\,J. Tibshirani. \emph{An Introduction to the Bootstrap}.
-  Chapman \& Hall, 1993.
-\bibitem{nielsen2000} J. Nielsen. End of web design. \emph{Nielsen Norman Group}, 23 July 2000.
-  \url{https://www.nngroup.com/articles/end-of-web-design/}.
-\bibitem{simpy} SimPy -- discrete event simulation for Python. \url{https://simpy.readthedocs.io}.
-\end{thebibliography}
+\appendix
+\input{chapters/sources}
+
+\input{references}
 
 \end{document}

@@ -58,7 +58,7 @@ class SealInfo(Strict):
     prompt_version: str
     ollama_options: dict[str, int | float | bool]
     embedding_model: str
-    esco_version: Literal["1.2.1"]
+    esco_version: Literal["1.2.1", "none"]  # "none": items are role categories (B24)
     taxonomy_db_sha256: str
     schema_version: Literal["WorkerInputV1"]
     reference_date: date

@@ -1,0 +1,39 @@
+% Appendix: verified sources for the chapters that are not written yet. Each entry was checked on
+% 12 Dec 2026 (see the comments in thesis/bib/sources.tex). Move a citation into its chapter once
+% that chapter exists, then rerun scripts/build_references.py.
+
+\chapter{Source map for the remaining chapters}
+\label{app:sources}
+
+The following sources are verified and will be used in the chapters on background, method and
+evaluation. They are listed here so that the reference list stays complete while the thesis is
+being written.
+
+\paragraph{Kanban and flow.} The origin of kanban and pull production in the Toyota Production
+System \cite{ohno1988}; product development seen as queues, with cost of delay and batch size
+\cite{reinertsen2009}; the laws of Factory Physics relating WIP, cycle time and throughput
+\cite{hopp2008}; CONWIP as a pull alternative with one WIP limit for the whole line
+\cite{spearman1990}; Little's own review of his law after fifty years \cite{little2011}; and two
+literature reviews of Kanban in software engineering, which also note how few quantitative and
+simulation studies exist \cite{ahmad2013,ahmad2018}.
+
+\paragraph{Queueing theory as a reference point.} Kendall's notation for queueing models
+\cite{kendall1953}, Jackson networks for open multi-stage systems \cite{jackson1957}, and mean value
+analysis for closed networks \cite{reiser1980}. The closed batch of cards with WIP limits is close
+to a closed network, so these give analytic values to check the simulation against.
+
+\paragraph{Simulation method.} Discrete-event simulation, input modelling, replications and output
+analysis \cite{law2015,banks2010}; verification and validation of simulation models
+\cite{sargent2013}; and the origin of the Monte Carlo method used in the forecasts
+\cite{metropolis1949}.
+
+\paragraph{Statistics.} Equivalence testing with two one-sided tests \cite{schuirmann1987}, and a
+practical guide to choosing equivalence bounds \cite{lakens2017}. These underlie the verdict rule
+against the minimum meaningful difference.
+
+\paragraph{Research method.} Design science research: guidelines for building and evaluating an
+artefact \cite{hevner2004} and the process model this thesis follows \cite{peffers2007}.
+
+\paragraph{Software.} NumPy \cite{harris2020} and SciPy \cite{virtanen2020}; PCG64, NumPy's default
+random bit generator \cite{oneill2014}; and multilingual E5 embeddings, a candidate for matching CV
+titles to ESCO occupations in a later version \cite{wang2024e5}.

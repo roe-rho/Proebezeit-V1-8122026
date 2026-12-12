@@ -1,0 +1,11 @@
+{
+  "file": "sample_de.txt", "reference_date": "2026-11-30", "language": "de",
+  "injection_lines": [], "forbidden_categories": [],
+  "entries": [
+    {"line_start": 6, "line_end": 9, "entry_type": "job", "title_lines": [6, 6], "employer_lines": [7, 7], "start_ym": [2021, 3], "end_ym": [2026, 11], "role_category_id": "rc_backend_dev"},
+    {"line_start": 10, "line_end": 13, "entry_type": "job", "title_lines": [10, 10], "employer_lines": [11, 11], "start_ym": [2018, 9], "end_ym": [2021, 2], "role_category_id": "rc_qa_tester"},
+    {"line_start": 14, "line_end": 16, "entry_type": "job", "title_lines": [14, 14], "employer_lines": [15, 15], "start_ym": [2017, 1], "end_ym": [2017, 12], "role_category_id": "rc_it_support"},
+    {"line_start": 18, "line_end": 20, "entry_type": "education", "title_lines": [18, 18], "employer_lines": [19, 19], "start_ym": [2014, 10], "end_ym": [2018, 9], "role_category_id": null},
+    {"line_start": 22, "line_end": 23, "entry_type": "skills_list", "title_lines": null, "employer_lines": null, "start_ym": null, "end_ym": null, "role_category_id": null}
+  ]
+}

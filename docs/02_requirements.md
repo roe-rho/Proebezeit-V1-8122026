@@ -1,5 +1,7 @@
 # 02 — Requirements (PRD + TRD)
 
+> **P5 as built (2026-12-12):** the CV intake follows `DECISION_LOG.md` §13 (B21–B30) — per-entry pointer schema, withheld lines, no ESCO yet (role categories), optional OCR, loopback-only client, HITL rules, backend/frontend split. Where this document differs, the decision log wins.
+
 Priority: **must** / **should** / **nice**. IDs are reused in `.planning/REQUIREMENTS.md` and the roadmap.
 
 ---

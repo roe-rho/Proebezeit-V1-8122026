@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CV intake · Proebezeit</title>
+<link rel="preload" href="/fonts/fraunces-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/intake.css">
+<script type="module" src="/js/intake.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="app">
+  <a class="logo-slot" href="/intake" aria-label="Proebezeit home">
+    <span class="logo-text">Proebezeit</span>
+  </a>
+  <nav class="steps" aria-label="Main"><ol>
+    <li><a href="/intake" aria-current="page">CV intake</a></li>
+    <li><a href="/">Board lab</a></li>
+  </ol></nav>
+  <div class="header-end">
+    <span class="status chip" id="ai-status"><i class="ico i-cpu" aria-hidden="true"></i><span>checking local AI…</span></span>
+    <span class="status chip"><i class="ico i-lock" aria-hidden="true"></i>offline · 127.0.0.1</span>
+    <details class="menu" id="export">
+      <summary class="btn" id="export-btn" aria-disabled="true"><i class="ico i-download" aria-hidden="true"></i>Export</summary>
+      <ul class="menu-list" id="export-list"></ul>
+    </details>
+  </div>
+</header>
+
+<main id="main">
+  <!-- ===================================================== upload -->
+  <section id="view-upload" aria-labelledby="up-title">
+    <div class="title-row">
+      <h1 id="up-title">CV intake</h1>
+      <span class="meta">Read a CV, check every entry yourself, then seal a profile for the board.</span>
+    </div>
+    <div class="upload-grid">
+      <div class="sheet drop-sheet">
+        <div class="drop" id="drop" tabindex="0" role="button" aria-describedby="drop-hint">
+          <i class="ico ico-lg i-upload" aria-hidden="true"></i>
+          <h2>Drop a CV here</h2>
+          <p id="drop-hint" class="sub">PDF with text, PNG or JPG (needs Tesseract), or a UTF-8 text file. Up to 10 MB and 5 pages. The file stays in memory on this computer and is never stored.</p>
+          <div class="drop-actions">
+            <button class="btn" type="button" id="browse"><i class="ico i-file-search" aria-hidden="true"></i>Browse files</button>
+            <input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain" hidden>
+          </div>
+        </div>
+        <form class="options" id="options" novalidate>
+          <fieldset class="field">
+            <legend class="label">Extraction</legend>
+            <div class="radios" id="engines"></div>
+          </fieldset>
+          <div class="field">
+            <label for="ref-date">Reference date</label>
+            <input type="date" id="ref-date" required>
+            <small class="help">Months up to this date count; “present” ends here.</small>
+          </div>
+          <label class="check"><input type="checkbox" id="skip-cache">Skip cache (benchmark run)</label>
+        </form>
+        <div class="samples">
+          <span class="label">Try a sample CV (made-up people):</span>
+          <div id="samples" class="sample-list"></div>
+        </div>
+        <ol class="chain" id="chain" aria-live="polite" hidden></ol>
+        <p class="form-error" id="up-error" role="alert" hidden></p>
+      </div>
+      <aside class="sheet profiles" aria-labelledby="pr-title">
+        <h2 id="pr-title">Sealed profiles</h2>
+        <p class="sub">Only these reach the simulation: months, evidence and stage fits, no CV text.</p>
+        <ul class="profile-list" id="profiles"></ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================================================== review -->
+  <section id="view-review" aria-labelledby="rv-title" hidden>
+    <div class="title-row">
+      <h1 id="rv-title">Review</h1>
+      <span class="meta" id="rv-meta"></span>
+      <button class="btn link back" type="button" id="back"><i class="ico i-arrow-right flip" aria-hidden="true"></i>Upload another CV</button>
+    </div>
+
+    <div class="attention" id="attention" role="region" aria-label="Hidden text" hidden>
+      <i class="ico i-eye-off" aria-hidden="true"></i>
+      <p id="attention-text"></p>
+      <button class="btn" type="button" id="ack">I have seen these lines</button>
+    </div>
+
+    <div class="review-grid">
+      <section class="notebook-wrap" aria-labelledby="tr-title">
+        <div class="pens" role="toolbar" aria-label="Marker pen (role category)">
+          <span class="label" id="tr-title">CV transcript</span>
+          <i class="ico i-highlighter" aria-hidden="true"></i>
+          <label class="pen-pick" for="pen">Pen</label>
+          <select id="pen" aria-describedby="pen-help"></select>
+          <span class="sub" id="pen-help">Select text in the CV to fix an entry. With a pen chosen, a title highlight also sets the category.</span>
+        </div>
+        <div class="notebook" id="transcript" tabindex="0" aria-label="Numbered CV transcript. Select text to fix an entry."></div>
+      </section>
+
+      <section class="slips-wrap" aria-labelledby="sl-title">
+        <div class="slips-head">
+          <h2 id="sl-title">Entries</h2>
+          <span class="sub" id="sl-count"></span>
+        </div>
+        <p class="bias-note"><i class="ico i-info" aria-hidden="true"></i>The AI and the rules make mistakes, and people tend to trust a proposal more than they should. Check each entry against its highlighted lines before you confirm it.</p>
+        <ol class="slips" id="slips" aria-describedby="sl-help"></ol>
+        <p class="sub" id="sl-help">Decide on every entry: Confirm or Reject. Changing an entry sends it back to “to decide”. Keys: <kbd>↑</kbd> <kbd>↓</kbd> move between entries, <kbd>Enter</kbd> confirms the selected entry.</p>
+
+        <section class="receipt" aria-labelledby="rc-title">
+          <div class="receipt-head">
+            <h2 id="rc-title">What the simulator will receive</h2>
+            <div class="stamp" id="stamp">NOT YET SEALED</div>
+          </div>
+          <div id="receipt"></div>
+          <div class="seal-bar">
+            <button class="btn link danger" type="button" id="reject-cv"><i class="ico i-trash-2" aria-hidden="true"></i>Reject CV</button>
+            <p class="sub" id="blockers" aria-live="polite"></p>
+            <button class="btn primary" type="button" id="seal" disabled><i class="ico i-lock" aria-hidden="true"></i>Confirm &amp; seal profile</button>
+          </div>
+        </section>
+      </section>
+    </div>
+    <p class="footer-note">Documented experience under stated assumptions · not a judgement of the person.</p>
+  </section>
+</main>
+
+<!-- highlight popover: what to do with the selected text -->
+<div class="hl-pop" id="hl-pop" role="dialog" aria-label="Use the highlighted text" hidden>
+  <p class="sub" id="hl-what"></p>
+  <div class="hl-actions" id="hl-actions"></div>
+  <button class="btn link" type="button" id="hl-cancel">Cancel <kbd>Esc</kbd></button>
+</div>
+
+<dialog id="confirm-dialog" aria-labelledby="cd-title">
+  <form method="dialog">
+    <h2 id="cd-title"></h2>
+    <p id="cd-text"></p>
+    <div class="dialog-actions">
+      <button class="btn" value="cancel" type="submit">Cancel</button>
+      <button class="btn primary" value="ok" type="submit" id="cd-ok">OK</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

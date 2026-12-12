@@ -80,3 +80,10 @@ rc_logistics,en,warehouse,v1
 rc_logistics,de,logistik,v1
 rc_logistics,de,lager,v1
 rc_logistics,de,versand,v1
+rc_qa_tester,en,tester,v2
+rc_qa_tester,en,testing,v2
+rc_qa_tester,de,tester,v2
+rc_qa_tester,de,softwaretest,v2
+rc_frontend_dev,en,front-end,v2
+rc_backend_dev,en,back-end,v2
+rc_backend_dev,en,software developer,v2

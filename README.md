@@ -47,6 +47,33 @@ table; each chart also has SVG / PNG buttons.
 
 Keys: Space or K play/pause · → step · Esc closes the drawer, panel or menu · Enter runs the form.
 
+## CV intake (extraction with human review)
+
+Open http://127.0.0.1:5173/intake (tab **CV intake**). Drop a PDF, PNG/JPG or UTF-8 text CV, or
+try one of the three made-up sample CVs. Engines:
+
+- **Local AI** — [Ollama](https://ollama.com) on `127.0.0.1:11434` with the pinned model
+  `qwen3:4b-instruct-2507-q4_K_M` (`ollama pull qwen3:4b-instruct-2507-q4_K_M`). On a CPU-only
+  laptop one entry takes about two minutes.
+- **Rules only** — no AI; instant. Also the fallback when an AI answer is unusable.
+
+Images need Tesseract on `PATH` (optional). The model answers with line numbers and list values
+only; Python checks every answer. Then you decide on **every** entry (Confirm / Reject, ↑ ↓ to
+move, Enter to confirm). To fix an entry, highlight text in the CV on the left and choose what it is.
+Hidden text (white, tiny, outside the page) is never sent to the AI and must be acknowledged.
+**Confirm & seal profile** writes `workspaces/<id>/profile.json` (git-ignored) with a SHA-256 seal;
+**Reject CV** deletes the workspace. Exports (entries, matrix, stage fits, audit log) contain ids,
+line numbers and numbers only, no CV text.
+
+Command line and evaluation:
+
+```powershell
+.venv\Scripts\python -m proebezeit.intake extract src\proebezeit\intake\samples\sample_de.txt --engine rules
+.venv\Scripts\python -m eval.extraction src\proebezeit\intake\samples --engine rules --repeats 2
+```
+
+Design decisions: `docs/DECISION_LOG.md` B21–B30; thesis chapter `thesis/chapters/extraction.tex`.
+
 ## Checks
 
 ```powershell
@@ -58,6 +85,10 @@ Keys: Space or K play/pause · → step · Esc closes the drawer, panel or menu 
 ```
 
 CI (`.github/workflows/ci.yml`) runs the same on every push.
+
+Thesis: edit `thesis/bib/sources.tex` (verified IEEE entries), then
+`.venv\Scripts\python scripts/build_references.py --strict` (orders them by first citation) and
+`pdflatex main.tex` twice in `thesis/`.
 
 ## Taxonomy database (ESCO v1.2.1)
 
@@ -80,9 +111,10 @@ src/proebezeit/
   data/         seed CSVs, taxonomy build + read-only access, hashing, workspaces, label index
   sim/          engine (SimPy), CRN draws, scenarios, playback frames
   experiments/  rotation arms, paired bootstrap vs MMD, sensitivity, streaming CSV, runner
-  intake/       CV pipeline (from P5) — behind the privacy wall
+  intake/       CV pipeline: gate, text, sections, model call, verifier, review, seal, audit
+                (behind the privacy wall; samples/ holds three made-up CVs with gold labels)
   app/          Flask board lab (local only)
-frontend/       board lab page, CSS tokens, self-hosted fonts (OFL)
+frontend/       board lab + CV intake pages, CSS tokens, fonts (OFL), Lucide icons (ISC)
 src/eval/       extraction scoring and statistics (H1–H4)
 tests/          reference (Pilot A, queueing theory), engine rules, experiments, data, app, eval
 ```

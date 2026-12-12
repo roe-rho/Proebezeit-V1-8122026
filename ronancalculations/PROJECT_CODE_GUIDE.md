@@ -111,7 +111,7 @@ between two events. So before jumping to the next event time `t`, the engine add
 # engine.py lines 196-199
 dt = t - self.t
 if dt > 0:
-    self.wip_area += self._in_stages() * dt          # cards inside stages × hours
+    self.wip_area += self._in_stages() * dt  # cards inside stages × hours
     self.dcfd_area += (self.arrived - self.done) * dt  # unfinished cards × hours
 ```
 
