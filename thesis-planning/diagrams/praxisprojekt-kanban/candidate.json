@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Praxisprojekt Kanban simulator as it is today",
+    "locale": "en",
+    "output": ".archify/architecture-praxisprojekt-kanban-20261218-000002/praxisprojekt-kanban.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/roe-rho/Praxisprojekt-Kanban.git",
+      "provider": "github",
+      "link_mode": "local-only",
+      "revision": "5063c9c1a1978dfb1052191e42d88ce8f3a00106"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "user", "type": "external", "label": "You", "sublabel": "browser at 127.0.0.1:5000" },
+    { "id": "page", "type": "frontend", "label": "Web page", "sublabel": "index.html, script.js, style.css",
+      "explanation": "script.js asks the server for the board, the clock and the metrics with three separate timers, each every 500 ms, even when the simulation is stopped. Buttons send POST requests for start, pause, stop and new settings.",
+      "sources": [
+        { "path": "Frontend/script.js", "line": 410, "end_line": 415, "label": "three 500 ms timers" },
+        { "path": "Frontend/script.js", "line": 256, "end_line": 270, "label": "POST controls" },
+        { "path": "Frontend/script.js", "line": 11, "end_line": 11, "label": "same address as page" }
+      ] },
+    { "id": "cdn", "type": "cloud", "label": "jsDelivr CDN", "sublabel": "Bootstrap 5.3.3 and icons",
+      "sources": [ { "path": "Frontend/index.html", "line": 7, "end_line": 8 } ] },
+    { "id": "flask", "type": "backend", "label": "Flask server", "sublabel": "app.py, 127.0.0.1:5000", "tag": "CORS open to all sites",
+      "explanation": "Serves the page and the JSON routes /board, /clock-and-day, /metrics, /start, /pause, /stop, /update-config and /export/csv. CORS is enabled for every origin, although the page uses the same address.",
+      "sources": [
+        { "path": "Backend/app.py", "line": 12, "end_line": 14, "label": "Flask and open CORS" },
+        { "path": "Backend/app.py", "line": 34, "end_line": 74, "label": "routes" },
+        { "path": "Backend/app.py", "line": 107, "end_line": 112, "label": "starts on 127.0.0.1" }
+      ] },
+    { "id": "service", "type": "backend", "label": "api_service.py", "sublabel": "start, pause, stop, board as JSON",
+      "explanation": "Start launches two background threads: the simulation and the export. Board, clock and metrics are copied out of the engine while holding its lock.",
+      "sources": [
+        { "path": "Backend/api_service.py", "line": 12, "end_line": 30, "label": "starts two threads" },
+        { "path": "Backend/api_service.py", "line": 39, "end_line": 71, "label": "stop resets board" },
+        { "path": "Backend/api_service.py", "line": 73, "end_line": 140, "label": "board, clock, metrics" }
+      ] },
+    { "id": "engine", "type": "backend", "label": "Kanban.py engine", "sublabel": "simulation thread, one tick per second", "tag": "global state + lock",
+      "explanation": "main() rebuilds six columns, then loops: advance the clock, add a task to the backlog, process each column, update metrics, wait for the tick interval. The audit found that work is pushed forward rather than pulled (K1 to K3) and every column takes the same time (K4).",
+      "sources": [
+        { "path": "Backend/Kanban.py", "line": 8, "end_line": 24, "label": "lock and globals" },
+        { "path": "Backend/Kanban.py", "line": 337, "end_line": 400, "label": "tick loop" },
+        { "path": "Backend/Kanban.py", "line": 159, "end_line": 229, "label": "process_tasks" }
+      ] },
+    { "id": "exporter", "type": "backend", "label": "Export thread", "sublabel": "export_management(), every 0.5 s",
+      "sources": [ { "path": "Backend/api_service.py", "line": 163, "end_line": 244 } ] },
+    { "id": "config", "type": "database", "label": "config.json", "sublabel": "WIP limits, workers, speed",
+      "sources": [
+        { "path": "Backend/app.py", "line": 77, "end_line": 99, "label": "written by /update-config" },
+        { "path": "Backend/Kanban.py", "line": 239, "end_line": 252, "label": "read by the engine" }
+      ] },
+    { "id": "snapshot", "type": "database", "label": "export.json", "sublabel": "tasks, columns, time",
+      "sources": [ { "path": "Backend/api_service.py", "line": 236, "end_line": 240, "label": "overwritten each loop" } ] },
+    { "id": "csv", "type": "backend", "label": "export_service.py", "sublabel": "export.json to CSV download",
+      "sources": [
+        { "path": "Backend/export_service.py", "line": 158, "end_line": 166, "label": "reads export.json" },
+        { "path": "Backend/export_service.py", "line": 317, "end_line": 327, "label": "CSV response" }
+      ] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "One Python process", "wraps": ["flask", "service", "engine", "exporter", "csv"] }
+  ],
+  "connections": [
+    { "id": "user-page", "from": "user", "to": "page", "label": "clicks" },
+    { "id": "page-cdn", "from": "page", "to": "cdn", "label": "loads CSS", "variant": "dashed" },
+    { "id": "page-flask", "from": "page", "to": "flask", "label": "3 GETs / 0.5 s, POST buttons", "variant": "emphasis" },
+    { "id": "flask-service", "from": "flask", "to": "service", "label": "calls" },
+    { "id": "service-engine", "from": "service", "to": "engine", "label": "starts, reads under lock" },
+    { "id": "service-exporter", "from": "service", "to": "exporter", "label": "starts thread" },
+    { "id": "exporter-engine", "from": "exporter", "to": "engine", "label": "reads under lock" },
+    { "id": "exporter-snapshot", "from": "exporter", "to": "snapshot", "label": "writes" },
+    { "id": "flask-config", "from": "flask", "to": "config", "label": "POST /update-config writes" },
+    { "id": "engine-config", "from": "engine", "to": "config", "label": "reads when flag set" },
+    { "id": "flask-csv", "from": "flask", "to": "csv", "label": "GET /export/csv" },
+    { "id": "csv-snapshot", "from": "csv", "to": "snapshot", "label": "reads" }
+  ],
+  "cards": [
+    { "dot": "rose", "title": "Weak points from the audit", "items": ["Work is pushed, not pulled (K1 to K3)", "Same time in every column (K4)", "Cards are named Task 1, Task 2 ... (K5)", "Page polls three routes every 0.5 s", "CORS allows any website"] },
+    { "dot": "emerald", "title": "Tests", "items": ["pytest and Playwright in TESTS/", "GitHub Actions runs them daily and on push"] },
+    { "dot": "cyan", "title": "Not drawn", "items": ["Unused test_board() in Kanban.py", "Unused update_config() in api_service.py"] }
+  ]
+}

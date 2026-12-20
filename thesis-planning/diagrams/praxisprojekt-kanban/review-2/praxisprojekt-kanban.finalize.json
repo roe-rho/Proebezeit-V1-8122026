@@ -1,0 +1,297 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "showcase",
+  "startedAt": "2026-12-17T23:01:00.525Z",
+  "specification": {
+    "path": "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-praxisprojekt-kanban-20261218-000002\\candidate.json",
+    "sha256": "1533ff7a12c22a017283d584431e4b020b42c9a921fac92f3c0449a23fd7affb",
+    "bytes": 8717
+  },
+  "artifact": {
+    "path": "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-praxisprojekt-kanban-20261218-000002\\praxisprojekt-kanban.html",
+    "sha256": "de8fb33a50bf74a3b2686481b301e18e91744bf99be3d20729637e255fb71cce",
+    "bytes": 960251
+  },
+  "stages": {
+    "validate": {
+      "status": "fail",
+      "exitCode": 1,
+      "durationMs": null,
+      "command": [
+        "C:\\Program Files\\nodejs\\node.exe",
+        "C:\\Users\\HP Envy X360\\.claude\\skills\\archify\\bin\\archify.mjs",
+        "deliver",
+        "architecture",
+        "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-praxisprojekt-kanban-20261218-000002\\candidate.json",
+        "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-praxisprojekt-kanban-20261218-000002\\praxisprojekt-kanban.html",
+        "--quality",
+        "showcase",
+        "--repo-root",
+        "C:\\Users\\HP Envy X360\\Praxisprojekt Kanban",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": false,
+        "command": "deliver",
+        "receiptId": "067b6f99-27ed-46f4-8dda-642c73e93682",
+        "stage": "render",
+        "type": "architecture",
+        "input": "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-praxisprojekt-kanban-20261218-000002\\candidate.json",
+        "output": "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-praxisprojekt-kanban-20261218-000002\\praxisprojekt-kanban.html",
+        "error": "Architecture layout validation failed:\n- Sublabel \"index.html, script.js, style.css\" needs ~116px at the 6px legible minimum, but component \"page\" provides 112px — shorten the sublabel or widen size.\n- Sublabel \"start, pause, stop, board as JSON\" needs ~119px at the 6px legible minimum, but component \"service\" provides 112px — shorten the sublabel or widen size.\n- Sublabel \"simulation thread, one tick per second\" needs ~137px at the 6px legible minimum, but component \"engine\" provides 112px — shorten the sublabel or widen size.\n- Sublabel \"export_management(), every 0.5 s\" needs ~116px at the 6px legible minimum, but component \"exporter\" provides 112px — shorten the sublabel or widen size.\n- Label \"reads under lock\" has only 40px between \"exporter\" and \"engine\"; it needs at least 103px to stay beside its route — increase that clear gap or place the connected nodes on another readable row, preserving the label.",
+        "diagnostics": [
+          {
+            "code": "architecture/component-sublabel-overflow",
+            "severity": "error",
+            "message": "Sublabel \"index.html, script.js, style.css\" needs ~116px at the 6px legible minimum, but component \"page\" provides 112px — shorten the sublabel or widen size.",
+            "subject": {
+              "diagramType": "architecture",
+              "nodeId": "page"
+            },
+            "evidence": {
+              "text": "index.html, script.js, style.css",
+              "minimumFontPx": 6,
+              "requiredWidthPx": 116,
+              "availableWidthPx": 112
+            },
+            "supportedFixes": [
+              "shorten component \"page\" sublabel \"index.html, script.js, style.css\" while preserving its meaning",
+              "or widen component \"page\" so the sublabel keeps at least 116px of text width at the 6px legible minimum"
+            ]
+          },
+          {
+            "code": "architecture/component-sublabel-overflow",
+            "severity": "error",
+            "message": "Sublabel \"start, pause, stop, board as JSON\" needs ~119px at the 6px legible minimum, but component \"service\" provides 112px — shorten the sublabel or widen size.",
+            "subject": {
+              "diagramType": "architecture",
+              "nodeId": "service"
+            },
+            "evidence": {
+              "text": "start, pause, stop, board as JSON",
+              "minimumFontPx": 6,
+              "requiredWidthPx": 119,
+              "availableWidthPx": 112
+            },
+            "supportedFixes": [
+              "shorten component \"service\" sublabel \"start, pause, stop, board as JSON\" while preserving its meaning",
+              "or widen component \"service\" so the sublabel keeps at least 119px of text width at the 6px legible minimum"
+            ]
+          },
+          {
+            "code": "architecture/component-sublabel-overflow",
+            "severity": "error",
+            "message": "Sublabel \"simulation thread, one tick per second\" needs ~137px at the 6px legible minimum, but component \"engine\" provides 112px — shorten the sublabel or widen size.",
+            "subject": {
+              "diagramType": "architecture",
+              "nodeId": "engine"
+            },
+            "evidence": {
+              "text": "simulation thread, one tick per second",
+              "minimumFontPx": 6,
+              "requiredWidthPx": 137,
+              "availableWidthPx": 112
+            },
+            "supportedFixes": [
+              "shorten component \"engine\" sublabel \"simulation thread, one tick per second\" while preserving its meaning",
+              "or widen component \"engine\" so the sublabel keeps at least 137px of text width at the 6px legible minimum"
+            ]
+          },
+          {
+            "code": "architecture/component-sublabel-overflow",
+            "severity": "error",
+            "message": "Sublabel \"export_management(), every 0.5 s\" needs ~116px at the 6px legible minimum, but component \"exporter\" provides 112px — shorten the sublabel or widen size.",
+            "subject": {
+              "diagramType": "architecture",
+              "nodeId": "exporter"
+            },
+            "evidence": {
+              "text": "export_management(), every 0.5 s",
+              "minimumFontPx": 6,
+              "requiredWidthPx": 116,
+              "availableWidthPx": 112
+            },
+            "supportedFixes": [
+              "shorten component \"exporter\" sublabel \"export_management(), every 0.5 s\" while preserving its meaning",
+              "or widen component \"exporter\" so the sublabel keeps at least 116px of text width at the 6px legible minimum"
+            ]
+          },
+          {
+            "code": "composition/label-gap",
+            "severity": "error",
+            "message": "Label \"reads under lock\" has only 40px between \"exporter\" and \"engine\"; it needs at least 103px to stay beside its route — increase that clear gap or place the connected nodes on another readable row, preserving the label.",
+            "subject": {
+              "diagramType": "architecture",
+              "collection": "connections",
+              "index": 6,
+              "id": "exporter-engine",
+              "from": "exporter",
+              "to": "engine"
+            },
+            "evidence": {
+              "clearGapPx": 40,
+              "minimumGapPx": 103,
+              "labelWidthPx": 86.8,
+              "obstacles": [
+                "engine",
+                "exporter"
+              ]
+            },
+            "supportedFixes": [
+              "increase the clear gap between the connected nodes to at least 103px",
+              "reposition the connected nodes together while preserving the full relationship label"
+            ]
+          }
+        ],
+        "provenance": "failed",
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      },
+      "execution": "embedded-in-deliver"
+    },
+    "deliver": {
+      "status": "not-run",
+      "execution": "blocked-by-validate"
+    }
+  },
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "diagnostics": [
+    {
+      "code": "architecture/component-sublabel-overflow",
+      "severity": "error",
+      "message": "Sublabel \"index.html, script.js, style.css\" needs ~116px at the 6px legible minimum, but component \"page\" provides 112px — shorten the sublabel or widen size.",
+      "subject": {
+        "diagramType": "architecture",
+        "nodeId": "page"
+      },
+      "evidence": {
+        "text": "index.html, script.js, style.css",
+        "minimumFontPx": 6,
+        "requiredWidthPx": 116,
+        "availableWidthPx": 112
+      },
+      "supportedFixes": [
+        "shorten component \"page\" sublabel \"index.html, script.js, style.css\" while preserving its meaning",
+        "or widen component \"page\" so the sublabel keeps at least 116px of text width at the 6px legible minimum"
+      ]
+    },
+    {
+      "code": "architecture/component-sublabel-overflow",
+      "severity": "error",
+      "message": "Sublabel \"start, pause, stop, board as JSON\" needs ~119px at the 6px legible minimum, but component \"service\" provides 112px — shorten the sublabel or widen size.",
+      "subject": {
+        "diagramType": "architecture",
+        "nodeId": "service"
+      },
+      "evidence": {
+        "text": "start, pause, stop, board as JSON",
+        "minimumFontPx": 6,
+        "requiredWidthPx": 119,
+        "availableWidthPx": 112
+      },
+      "supportedFixes": [
+        "shorten component \"service\" sublabel \"start, pause, stop, board as JSON\" while preserving its meaning",
+        "or widen component \"service\" so the sublabel keeps at least 119px of text width at the 6px legible minimum"
+      ]
+    },
+    {
+      "code": "architecture/component-sublabel-overflow",
+      "severity": "error",
+      "message": "Sublabel \"simulation thread, one tick per second\" needs ~137px at the 6px legible minimum, but component \"engine\" provides 112px — shorten the sublabel or widen size.",
+      "subject": {
+        "diagramType": "architecture",
+        "nodeId": "engine"
+      },
+      "evidence": {
+        "text": "simulation thread, one tick per second",
+        "minimumFontPx": 6,
+        "requiredWidthPx": 137,
+        "availableWidthPx": 112
+      },
+      "supportedFixes": [
+        "shorten component \"engine\" sublabel \"simulation thread, one tick per second\" while preserving its meaning",
+        "or widen component \"engine\" so the sublabel keeps at least 137px of text width at the 6px legible minimum"
+      ]
+    },
+    {
+      "code": "architecture/component-sublabel-overflow",
+      "severity": "error",
+      "message": "Sublabel \"export_management(), every 0.5 s\" needs ~116px at the 6px legible minimum, but component \"exporter\" provides 112px — shorten the sublabel or widen size.",
+      "subject": {
+        "diagramType": "architecture",
+        "nodeId": "exporter"
+      },
+      "evidence": {
+        "text": "export_management(), every 0.5 s",
+        "minimumFontPx": 6,
+        "requiredWidthPx": 116,
+        "availableWidthPx": 112
+      },
+      "supportedFixes": [
+        "shorten component \"exporter\" sublabel \"export_management(), every 0.5 s\" while preserving its meaning",
+        "or widen component \"exporter\" so the sublabel keeps at least 116px of text width at the 6px legible minimum"
+      ]
+    },
+    {
+      "code": "composition/label-gap",
+      "severity": "error",
+      "message": "Label \"reads under lock\" has only 40px between \"exporter\" and \"engine\"; it needs at least 103px to stay beside its route — increase that clear gap or place the connected nodes on another readable row, preserving the label.",
+      "subject": {
+        "diagramType": "architecture",
+        "collection": "connections",
+        "index": 6,
+        "id": "exporter-engine",
+        "from": "exporter",
+        "to": "engine"
+      },
+      "evidence": {
+        "clearGapPx": 40,
+        "minimumGapPx": 103,
+        "labelWidthPx": 86.8,
+        "obstacles": [
+          "engine",
+          "exporter"
+        ]
+      },
+      "supportedFixes": [
+        "increase the clear gap between the connected nodes to at least 103px",
+        "reposition the connected nodes together while preserving the full relationship label"
+      ]
+    }
+  ],
+  "evidence": {
+    "receipt": "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-praxisprojekt-kanban-20261218-000002\\review-2\\praxisprojekt-kanban.finalize.json",
+    "summaryReceipt": "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-praxisprojekt-kanban-20261218-000002\\review-2\\praxisprojekt-kanban.finalize-summary.json"
+  },
+  "visualReview": "not-requested",
+  "failedStage": "validate",
+  "finishedAt": "2026-12-17T23:01:03.273Z",
+  "durationMs": 2747,
+  "update": {
+    "status": "current",
+    "installedVersion": "3.3.5",
+    "availableVersion": "3.3.5",
+    "releaseNotes": null,
+    "checkedAt": "2026-12-17T23:00:03.960Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  }
+}

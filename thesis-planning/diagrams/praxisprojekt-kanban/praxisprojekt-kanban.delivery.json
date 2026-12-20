@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "ea256a06-35a4-48cc-bce6-bd69620fc8bc",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-praxisprojekt-kanban-20261218-000002\\candidate.json",
+  "output": "C:\\Users\\HP Envy X360\\Proebezeit V1\\.archify\\architecture-praxisprojekt-kanban-20261218-000002\\praxisprojekt-kanban.html",
+  "specification": {
+    "sha256": "5c492deac6325a27fc4960eadb8f8ab4c719b2bbb7679270e2044ae0f0b4cd57",
+    "bytes": 6586
+  },
+  "artifact": {
+    "sha256": "de8fb33a50bf74a3b2686481b301e18e91744bf99be3d20729637e255fb71cce",
+    "bytes": 960251
+  }
+}
